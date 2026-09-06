@@ -1,5 +1,19 @@
 # Changelog
 
+### 2026-09-04 — Keep Markdown review local
+
+### 2026-09-04 — Complete the Summary and Detail review path
+
+### 2026-09-04 — Protect the revised card structure
+
+### 2026-09-04 — Update the reviewed MCP card shape
+
+### 2026-09-04 — Carry Summary and Detail into card rendering
+
+### 2026-09-04 — Revise the card content contract
+
+### 2026-09-04 — Implement reviewed MCP capture
+
 ### 2026-08-29 — Cover the configuration lifecycle
 
 ### 2026-08-29 — Align the MCP smoke label with Stage 3
