@@ -1,5 +1,9 @@
 # Changelog
 
+### 2026-09-08 — Document personal installation and Windows constraints
+
+### 2026-09-08 — Make MCP error schemas portable
+
 ### 2026-09-06 — Implement the Patchouli agent workflow
 
 ### 2026-09-04 — Keep Markdown review local
