@@ -1,5 +1,7 @@
 # Changelog
 
+### 2026-09-06 — Implement the Patchouli agent workflow
+
 ### 2026-09-04 — Keep Markdown review local
 
 ### 2026-09-04 — Complete the Summary and Detail review path
