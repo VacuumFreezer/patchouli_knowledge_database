@@ -1,5 +1,25 @@
 # Changelog
 
+### 2026-09-09 — Label the second Hook Discard draft
+
+### 2026-09-09 — Package the retention fix
+
+### 2026-09-09 — Retain drafts across session termination
+
+### 2026-09-08 — Exercise the real compaction hook safely
+
+### 2026-09-08 — Enforce the launch indicator
+
+### 2026-09-08 — Validate and package Stage 7
+
+### 2026-09-08 — Teach the Patchouli agent to launch and evolve cards
+
+### 2026-09-08 — Connect pre-compaction capture to reviewed updates
+
+### 2026-09-08 — Add task checkpoints and safe card updates
+
+### 2026-09-08 — Define compaction-safe updates
+
 ### 2026-09-08 — Document personal installation and Windows constraints
 
 ### 2026-09-08 — Make MCP error schemas portable
