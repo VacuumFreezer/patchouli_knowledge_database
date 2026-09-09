@@ -1,5 +1,15 @@
 # Changelog
 
+### 2026-09-09 — Honor an explicitly selected card folder
+
+### 2026-09-09 — Accept and install the Mac build
+
+### 2026-09-09 — Resolve task identity from the Mac host’s MCP requests
+
+### 2026-09-09 — Verify Mac behavior and complete fallback reviews
+
+### 2026-09-09 — Build native Mac runtime and storage support
+
 ### 2026-09-09 — Label the second Hook Discard draft
 
 ### 2026-09-09 — Package the retention fix
