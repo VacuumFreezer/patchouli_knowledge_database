@@ -1,5 +1,19 @@
 # Changelog
 
+### 2026-09-10 — Small conversation and card icons
+
+### 2026-09-10 — Custom launch indicator
+
+### 2026-09-09 — Card visual hierarchy (Stage 14)
+
+### 2026-09-09 — Install and verify v2 (Stage 13)
+
+### 2026-09-09 — 2.0.0 concept-aware capture (Stage 12)
+
+### 2026-09-09 — V2 connected capture (Stage 11)
+
+### 2026-09-09 — V2 card structure (Stage 10)
+
 ### 2026-09-09 — Honor an explicitly selected card folder
 
 ### 2026-09-09 — Accept and install the Mac build
