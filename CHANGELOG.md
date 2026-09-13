@@ -1,5 +1,7 @@
 # Changelog
 
+### 2026-09-13 — Date/topic filing
+
 ### 2026-09-10 — Small conversation and card icons
 
 ### 2026-09-10 — Custom launch indicator
