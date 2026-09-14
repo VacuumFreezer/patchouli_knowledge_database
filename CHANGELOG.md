@@ -1,5 +1,7 @@
 # Changelog
 
+### 2026-09-13 — Date/topic filing
+
 ### 2026-09-13 — Install and accept v2 on native Windows (Stage 15)
 
 ### 2026-09-10 — Small conversation and card icons
