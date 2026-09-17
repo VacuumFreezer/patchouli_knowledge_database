@@ -1,5 +1,9 @@
 # Changelog
 
+### 2026-09-16 — Cross-platform sync/install command
+
+### 2026-09-16 — Restore Mac MCP startup after Windows artifact installation
+
 ### 2026-09-13 — Date/topic filing
 
 ### 2026-09-13 — Install and accept v2 on native Windows (Stage 15)
