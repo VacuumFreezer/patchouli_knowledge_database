@@ -1,5 +1,7 @@
 # Changelog
 
+### 2026-10-16 — Chinese card polishing
+
 ### 2026-09-16 — Cross-platform sync/install command
 
 ### 2026-09-16 — Restore Mac MCP startup after Windows artifact installation
