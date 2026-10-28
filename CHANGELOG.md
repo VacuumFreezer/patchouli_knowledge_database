@@ -1,5 +1,9 @@
 # Changelog
 
+### 2026-10-26 — Readable formulas and cross-directory review
+
+### 2026-10-23 — Paged previews and fewer fragmented cards
+
 ### 2026-10-16 — Chinese card polishing
 
 ### 2026-09-16 — Cross-platform sync/install command

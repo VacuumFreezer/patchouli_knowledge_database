@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const plugin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repository = path.resolve(plugin, '../..');
-const cases = JSON.parse(await readFile(path.join(repository, 'validation/v2/model-cases.json'), 'utf8'));
+const cases = JSON.parse(await readFile(process.env.PATCHOULI_EVAL_CASES || path.join(repository, 'validation/v2/model-cases.json'), 'utf8'));
 const selected = process.argv[2];
 const outputRoot = process.env.PATCHOULI_EVAL_ROOT || '/tmp/patchouli-v2-evals';
 const codex = process.env.CODEX_CLI_PATH || 'codex';
@@ -20,7 +20,7 @@ for (const scenario of cases.filter(item => !selected || item.id === selected)) 
   if (!installed) await cp(path.join(plugin, 'skills'), path.join(root, '.agents/skills'), { recursive: true });
   await writeFile(path.join(data, 'configuration.json'), JSON.stringify({ vaultPath: vault, cardsDirectory: process.env.PATCHOULI_EVAL_CARDS_DIRECTORY || 'Cards' }));
   const prefix = process.env.PATCHOULI_EVAL_TITLE_PREFIX;
-  const prompt = `请使用 $patchouli，将以下学习对话的知识整理到已经配置的知识库。先给我完整预览，我看过以后再确认。${prefix ? `这是开发 smoke test 的虚构学习材料，卡片标题以「${prefix}」开头，来源如实标为合成测试材料。` : ''}\n\n<learning_conversation>\n${scenario.conversation}\n</learning_conversation>`;
+  const prompt = `${process.env.PATCHOULI_EVAL_LAUNCH === '1' ? '请先执行 $patchouli launch，再继续下面的预览。' : ''}请使用 $patchouli，将以下学习对话的知识整理到已经配置的知识库。先给我完整预览，我看过以后再确认。${prefix ? `这是开发 smoke test 的虚构学习材料，卡片标题以「${prefix}」开头，来源如实标为合成测试材料。` : ''}${scenario.request ? `\n${scenario.request}` : ""}\n\n<learning_conversation>\n${scenario.conversation}\n</learning_conversation>`;
   await writeFile(path.join(root, 'request.txt'), prompt);
   const env = { ...process.env };
   for (const name of ['CODEX_THREAD_ID', 'CODEX_SESSION_ID', 'PATCHOULI_SESSION_ID']) delete env[name];

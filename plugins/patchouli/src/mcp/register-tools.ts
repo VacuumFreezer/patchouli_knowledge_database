@@ -91,6 +91,8 @@ async function safely(action: () => Promise<CallToolResult>): Promise<CallToolRe
   }
 }
 
+const previewPresentation = "If the host displays the review UI, show only that UI: do not repeat card contents or a second review in chat. The complete text below is fallback data only for hosts that cannot display the UI.";
+
 function previewFallbackText(
   draft: ReturnType<typeof normalizeCardDraft>,
   collision: { exists: boolean; cardRef: string },
@@ -98,6 +100,7 @@ function previewFallbackText(
 ): string {
   const categories = draft.categories.length > 0 ? draft.categories.join(", ") : "None";
   return [
+    previewPresentation,
     `Review Patchouli card “${draft.title}” (${draft.filename}).`,
     `Categories: ${categories}.`,
     `Summary:\n${draft.summaryMarkdown}`,
@@ -150,7 +153,7 @@ export function registerPatchouliTools(server: McpServer, context: ToolContext):
 
   server.registerTool("preview_capture", {
     title: "Review connected knowledge cards",
-    description: "Preview the complete concept inventory (new cards and/or updates) and justified peer relationships before any card is written. Use temporary keys for peers, even when neither exists yet. Detail is Core; optional FYI contains examples. Edited groups require a fresh preview before one save-all confirmation.",
+    description: "Preview the complete concept inventory (up to 64 new cards and/or updates) and justified peer relationships before any card is written. Keep all cards in one group regardless of directory; new members may set destinationDirectory to an exact vault-relative folder including date/topic. Updates retain their folder. Use temporary keys for peers, even when neither exists yet. Detail is Core; optional FYI contains examples. Edited groups require a fresh preview before one save-all confirmation.",
     inputSchema: captureInputShape,
     outputSchema: { ...baseOutputShape, capturePreview: capturePreviewSchema.optional() },
     annotations: readAnnotations,
@@ -158,6 +161,7 @@ export function registerPatchouliTools(server: McpServer, context: ToolContext):
   }, async (input, extra) => safely(async () => {
     const capturePreview = await captures.preview(input, currentPatchouliSessionId(extra._meta));
     return success({ capturePreview }, [
+      previewPresentation,
       `Review ${capturePreview.cards.filter(card => card.selected).length} selected concepts together. Nothing has been written.`,
       ...capturePreview.cards.map(member => [
         `${member.selected ? "Selected" : "Omitted"} ${member.key}: ${member.draft.title} (${member.cardRef ? "update" : "new"})`,
@@ -648,6 +652,7 @@ export function registerPatchouliTools(server: McpServer, context: ToolContext):
           `Core:\n${inspection.draft.detailMarkdown}`,
           `FYI:\n${inspection.draft.fyiMarkdown || "None."}`,
           reviewDetails(inspection.draft),
+          previewPresentation,
           `This preview expires at ${pending.expiresAt}. Only after explicit confirmation, call update_card with the pending token and final reviewed draft.`,
         ].join("\n\n"),
       );

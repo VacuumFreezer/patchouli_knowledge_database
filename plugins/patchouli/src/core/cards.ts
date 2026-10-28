@@ -164,6 +164,7 @@ export function renderCard(
   options: {
     id?: string;
     createdAt?: string;
+    linkBaseDirectory?: string;
     updatedAt?: string;
     frontmatterExtras?: Record<string, unknown>;
     customSectionsMarkdown?: string;
@@ -215,7 +216,8 @@ export function renderCard(
     ? "_None._"
     : selectedConnections.map((connection) => {
       const normalizedRef = connection.cardRef.replace(/\\/gu, "/");
-      const filename = path.posix.basename(normalizedRef).replace(/\.md$/iu, "");
+      const filename = (options.linkBaseDirectory !== undefined && path.posix.dirname(normalizedRef) !== options.linkBaseDirectory
+        ? normalizedRef : path.posix.basename(normalizedRef)).replace(/\.md$/iu, "");
       return `- [[${safeWikiValue(filename)}|${safeWikiValue(connection.title)}]] — ${connection.reason}`;
     }).join("\n");
 

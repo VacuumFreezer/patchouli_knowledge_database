@@ -280,3 +280,110 @@ test("shows a host save failure, allows retry, then confirms success without a d
     assert.equal(messages.filter((item) => item.method === "tools/call").length, 2);
   } finally { dom.window.close(); }
 });
+
+test("pagination reaches all eight cards, preserves edits and selection, and does not mutate the preview token", async () => {
+  const group = groupPreview();
+  group.cards = Array.from({ length: 8 }, (_, i) => ({ ...group.cards[i % 2], key: `card${i}`, draft: { ...group.cards[i % 2].draft, title: `Concept ${i + 1}` } }));
+  const { dom, window, messages } = await widget(group, true);
+  const button = text => [...window.document.querySelectorAll('button')].find(element => element.textContent === text);
+  try {
+    assert.equal(button('← Previous card').disabled, true);
+    input(window, '#summary', 'Preserved first-page edit.');
+    for (let i = 1; i < 8; i++) {
+      const body = window.document.querySelector('.capture-body'); body.scrollTop = 900;
+      button('Next card →').click();
+      await waitFor(() => window.document.querySelector('#title').value === `Concept ${i + 1}`);
+      assert.equal(body.scrollTop, 0);
+      assert.match(window.document.querySelector('.card-jump').textContent, new RegExp(`Card ${i + 1} / 8`));
+    }
+    assert.equal(button('Next card →').disabled, true);
+    input(window, '#fyi', 'Eighth page example.');
+    const jump = window.document.querySelector('select[aria-label="Jump to card"]');
+    jump.value = 'card0'; jump.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await waitFor(() => window.document.querySelector('#summary').value === 'Preserved first-page edit.');
+    jump.value = 'card7'; jump.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await waitFor(() => window.document.querySelector('#fyi').value === 'Eighth page example.');
+    button('← Previous card').click();
+    await waitFor(() => window.document.querySelector('#title').value === 'Concept 7');
+    assert.equal(button('Save all selected cards').disabled, true);
+    assert.equal(messages.some(message => message.method === 'tools/call'), false);
+  } finally { dom.window.close(); }
+});
+
+test("paging alone keeps save available; a replacement capture resets to its first card", async () => {
+  const { dom, window, messages } = await widget(groupPreview(), true);
+  const button = text => [...window.document.querySelectorAll('button')].find(element => element.textContent === text);
+  try {
+    button('Next card →').click();
+    await waitFor(() => window.document.querySelector('#title').value === 'Unicode');
+    assert.equal(button('Save all selected cards').disabled, false);
+    assert.equal(messages.some(message => message.method === 'tools/call'), false);
+    const replacement = groupPreview(); replacement.pendingToken = 'n'.repeat(43);
+    replacement.cards = [replacement.cards[0]]; replacement.relationships = [];
+    window.dispatchEvent(new window.MessageEvent('message', { source: window.parent, data: {
+      jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: { ok: true, capturePreview: replacement } },
+    } }));
+    await waitFor(() => window.document.querySelector('#title').value === 'Tokenization');
+    assert.equal(button('← Previous card').disabled, true);
+    assert.equal(button('Next card →').disabled, true);
+  } finally { dom.window.close(); }
+});
+
+test("Markdown fields read as rendered math by default and reveal source only when editing", async () => {
+  const { dom, window, messages } = await widget(groupPreview(), true);
+  const button = label => window.document.querySelector(`button[aria-label="${label}"]`);
+  try {
+    assert.equal(window.document.querySelector('#detail').hidden, true);
+    const rendered = window.document.querySelector('[data-preview-for="core"]');
+    assert.equal(rendered.parentElement.hidden, false);
+    assert.ok(rendered.querySelector('.katex-display'));
+    assert.ok(rendered.querySelector('.katex-mathml math'));
+    button('Edit Core').click();
+    await waitFor(() => !window.document.querySelector('#detail').hidden);
+    assert.equal(rendered.parentElement.hidden, true);
+    assert.match(window.document.querySelector('#detail').value, /\\int_0\^1/);
+    assert.equal(window.document.activeElement.id, 'detail');
+    input(window, '#detail', 'Edited $E=mc^2$.\n\n$$\\frac{a}{b}$$');
+    button('Read Core').click();
+    await waitFor(() => window.document.querySelector('#detail').hidden && rendered.querySelectorAll('.katex').length === 2);
+    assert.equal(messages.some(message => message.params?.name === 'save_capture'), false);
+    [...window.document.querySelectorAll('button')].find(b => b.textContent === 'Next card →').click();
+    await waitFor(() => window.document.querySelector('#title').value === 'Unicode');
+    assert.equal(window.document.querySelector('#detail').hidden, true);
+    [...window.document.querySelectorAll('button')].find(b => b.textContent === '← Previous card').click();
+    await waitFor(() => window.document.querySelector('#detail').value.includes('E=mc^2'));
+    assert.equal(window.document.querySelector('#detail').hidden, true);
+  } finally { dom.window.close(); }
+});
+
+test("mixed-directory cards all remain pageable and refresh retains exact destination overrides", async () => {
+  const group = groupPreview();
+  group.cards = Array.from({ length: 12 }, (_, i) => ({ ...group.cards[i % 2], key: `c${i}`, destinationDirectory: `${i % 2 ? 'Fundamentals' : 'NLP'}/Oct_26_26`, destinationRef: `${i % 2 ? 'Fundamentals' : 'NLP'}/Oct_26_26/Card ${i}.md`, draft: { ...group.cards[i % 2].draft, title: `Card ${i}` } }));
+  group.relationships = [];
+  const { dom, window, messages } = await widget(group, true);
+  try {
+    for (let i = 0; i < 12; i++) {
+      const jump = window.document.querySelector('select[aria-label="Jump to card"]');
+      jump.value = `c${i}`; jump.dispatchEvent(new window.Event('change', { bubbles: true }));
+      await waitFor(() => window.document.querySelector('#title').value === `Card ${i}`);
+      assert.ok(window.document.querySelector('[data-destination]').textContent.includes(group.cards[i].destinationRef));
+    }
+    input(window, '#summary', 'Edited final card.');
+    [...window.document.querySelectorAll('button')].find(b => b.textContent === 'Refresh preview').click();
+    const refresh = await waitFor(() => messages.find(m => m.params?.name === 'preview_capture'));
+    assert.equal(refresh.params.arguments.cards.length, 12);
+    assert.deepEqual(Array.from(refresh.params.arguments.cards, c => c.destinationDirectory), group.cards.map(c => c.destinationDirectory));
+  } finally { dom.window.close(); }
+});
+
+test("invalid math reports an editing hint in reading mode while preserving exact source", async () => {
+  const data = preview(); data.draft.detailMarkdown += '\n\n$\\sqrt{$';
+  const { dom, window } = await widget(data);
+  try {
+    assert.match(window.document.querySelector('.math-error').textContent, /Choose Edit/);
+    assert.doesNotMatch(window.document.querySelector('[data-preview-for="core"]').textContent, /\\sqrt\{/);
+    window.document.querySelector('button[aria-label="Edit Core"]').click();
+    await waitFor(() => !window.document.querySelector('#detail').hidden);
+    assert.match(window.document.querySelector('#detail').value, /\\sqrt\{/);
+  } finally { dom.window.close(); }
+});

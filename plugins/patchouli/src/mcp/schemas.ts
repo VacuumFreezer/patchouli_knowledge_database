@@ -83,6 +83,7 @@ export const checkpointReferenceSchema = z.strictObject({
 });
 
 export const captureMemberSchema = z.strictObject({
+  destinationDirectory: z.string().min(1).max(1_024).optional().describe("Exact vault-relative folder for a new card, including its date/topic layer. Omit for the configured destination. Updates keep their folder."),
   key: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u),
   splitReason: requiredInlineText,
   selected: z.boolean().optional(),
@@ -96,8 +97,8 @@ export const captureRelationshipSchema = z.strictObject({
   reason: requiredInlineText, selected: z.boolean(),
 });
 export const captureInputShape = {
-  cards: z.array(captureMemberSchema).min(1).max(8),
-  relationships: z.array(captureRelationshipSchema).max(56),
+  cards: z.array(captureMemberSchema).min(1).max(64),
+  relationships: z.array(captureRelationshipSchema).max(4032),
 };
 export const capturePreviewSchema = z.object({
   cards: z.array(captureMemberSchema.extend({ selected: z.boolean(), draft: normalizedCardDraftSchema, resolvedDraft: normalizedCardDraftSchema, destinationRef: z.string() })),

@@ -296,10 +296,24 @@ async function scanDirectory(
 
 export class VaultCardEngine {
   readonly configurationStore: ConfigurationStore;
+  readonly #captureDirectory?: string;
   #index = new CardIndex([]);
 
-  constructor(options: { configurationPath?: string } = {}) {
+  constructor(options: { configurationPath?: string; captureDirectory?: string } = {}) {
     this.configurationStore = new ConfigurationStore(options.configurationPath);
+    if (options.captureDirectory !== undefined) this.#captureDirectory = normalizeRelativePath(options.captureDirectory, "destinationDirectory");
+  }
+
+  /** Per-review directory scope; never rewrites the shared configuration. */
+  forDirectory(directory: string): VaultCardEngine {
+    return new VaultCardEngine({ configurationPath: this.configurationStore.configurationPath, captureDirectory: directory });
+  }
+
+  async #configuration(): Promise<VaultConfiguration> {
+    const configured = await this.configurationStore.requireConfiguration();
+    if (!this.#captureDirectory) return configured;
+    await resolveContainedPath(configured.vaultPath, this.#captureDirectory, { fieldName: "destinationDirectory" });
+    return { vaultPath: configured.vaultPath, cardsDirectory: this.#captureDirectory };
   }
 
   get index(): CardIndex {
@@ -318,7 +332,7 @@ export class VaultCardEngine {
   }
 
   async scanCards(): Promise<ParsedCard[]> {
-    const configuration = await this.configurationStore.requireConfiguration();
+    const configuration = await this.#configuration();
     const cardsDirectory = await resolveContainedPath(
       configuration.vaultPath,
       configuration.cardsDirectory,
@@ -357,7 +371,7 @@ export class VaultCardEngine {
   }
 
   async getCard(cardRef: string): Promise<ParsedCard> {
-    const configuration = await this.configurationStore.requireConfiguration();
+    const configuration = await this.#configuration();
     const normalizedRef = normalizeRelativePath(cardRef, "cardRef");
     const cardsRoot = await resolveContainedPath(configuration.vaultPath, configuration.cardsDirectory, {
       fieldName: "cardsDirectory", mustExist: true,
@@ -377,7 +391,7 @@ export class VaultCardEngine {
   }
 
   async inspectDraft(draft: CardDraft): Promise<DraftInspection> {
-    const configuration = await this.configurationStore.requireConfiguration();
+    const configuration = await this.#configuration();
     const normalizedDraft = normalizeCardDraft(draft);
     const cardRef = [configuration.cardsDirectory, configuration.captureFolder, normalizedDraft.filename].filter(Boolean).join("/");
     const destinationPath = await resolveContainedPath(configuration.vaultPath, cardRef, {
@@ -397,7 +411,7 @@ export class VaultCardEngine {
   }
 
   async inspectCardUpdate(cardRef: string, expectedRevision: string, draft: CardDraft): Promise<UpdateInspection> {
-    const configuration = await this.configurationStore.requireConfiguration();
+    const configuration = await this.#configuration();
     const target = await this.getCard(cardRef);
     if (target.revision !== expectedRevision) {
       throw new PatchouliError(
@@ -447,12 +461,12 @@ export class VaultCardEngine {
     draft: CardDraft,
     options: { id?: string; createdAt?: string; atomicOperations?: AtomicCreateOperations } = {},
   ): Promise<SavedCard> {
-    const configuration: VaultConfiguration = await this.configurationStore.requireConfiguration();
+    const configuration: VaultConfiguration = await this.#configuration();
     const cardsDirectory = await ensureContainedDirectory(
       configuration.vaultPath,
       [configuration.cardsDirectory, configuration.captureFolder].filter(Boolean).join("/"),
     );
-    const rendered = renderCard(draft, { id: options.id, createdAt: options.createdAt });
+    const rendered = renderCard(draft, { id: options.id, createdAt: options.createdAt, linkBaseDirectory: toPosixRelativePath(configuration.vaultPath, cardsDirectory) });
     const destinationPath = path.join(cardsDirectory, rendered.draft.filename);
     if (!isPathInside(cardsDirectory, destinationPath)) {
       throw new PatchouliError("PATH_ESCAPE", "The derived card filename escapes cardsDirectory.", {
@@ -486,7 +500,7 @@ export class VaultCardEngine {
     draft: CardDraft,
     options: { atomicOperations?: AtomicReplaceOperations } = {},
   ): Promise<SavedCard> {
-    const configuration = await this.configurationStore.requireConfiguration();
+    const configuration = await this.#configuration();
     const inspection = await this.inspectCardUpdate(cardRef, expectedRevision, draft);
     if (inspection.destination.collision) {
       throw new PatchouliError("COLLISION", "The updated title would overwrite another card.", {
@@ -511,6 +525,7 @@ export class VaultCardEngine {
       id: current.id,
       createdAt: current.createdAt,
       updatedAt: new Date().toISOString(),
+      linkBaseDirectory: path.posix.dirname(inspection.destination.cardRef),
       ...preservation,
     });
     const destinationPath = await resolveContainedPath(configuration.vaultPath, inspection.destination.cardRef, {

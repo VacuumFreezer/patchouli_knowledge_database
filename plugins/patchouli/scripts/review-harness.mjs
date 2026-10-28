@@ -13,8 +13,10 @@ await client.connect(new StdioClientTransport({ command: process.execPath, args:
 const call = (name, args) => client.callTool({ name, arguments: args, _meta: { threadId: 'v2-browser-acceptance' } });
 await call('configure_vault', { vaultPath: path.join(root, 'vault'), cardsDirectory: 'Cards' });
 const draft = title => ({ title, categories: ['Acceptance'], summaryMarkdown: '字符、码点与字节 🌿', detailMarkdown: '### Core mechanism\n\nByte-level BPE operates on UTF-8 bytes. $n=4$\n\n$$\nf(x)=x^2\n$$\n\n```python\nlen("😀".encode("utf-8"))\n```', fyiMarkdown: '### Worked example\n\nGPT vocabulary figures are examples.', evidence: [{ claim: 'Synthetic acceptance example', sourceReference: 'Local harness' }], sources: [{ type: 'text', label: 'Synthetic acceptance fixture' }], connections: [] });
-const initial = await call('preview_capture', { cards: [{ key: 'tokens', splitReason: 'NLP mechanism', draft: draft('Browser Tokenization') }, { key: 'encoding', splitReason: 'General prerequisite', draft: draft('Browser Unicode') }], relationships: [{ fromKey: 'tokens', toKey: 'encoding', reason: 'UTF-8 bytes explain Chinese and emoji segmentation.', selected: true }] });
-const html = `<!doctype html><meta charset="utf-8"><title>Patchouli v2 review acceptance</title><style>body{margin:0;font-family:system-ui}iframe{border:0;width:100%;height:96vh}</style><iframe src="/review"></iframe><script>
+const crossDirectory = process.env.PATCHOULI_REVIEW_CROSS_DIRECTORY === '1';
+const initial = await call('preview_capture', { cards: [{ key: 'tokens', ...(crossDirectory ? { destinationDirectory: 'NLP/Oct_26_26' } : {}), splitReason: 'NLP mechanism', draft: draft('Browser Tokenization') }, { key: 'encoding', ...(crossDirectory ? { destinationDirectory: 'Fundamentals/Oct_26_26' } : {}), splitReason: 'General prerequisite', draft: draft('Browser Unicode') }], relationships: [{ fromKey: 'tokens', toKey: 'encoding', reason: 'UTF-8 bytes explain Chinese and emoji segmentation.', selected: true }] });
+const frameSize = process.env.PATCHOULI_REVIEW_NARROW === '1' ? 'width:360px;height:600px' : 'width:100%;height:96vh';
+const html = `<!doctype html><meta charset="utf-8"><title>Patchouli v2 review acceptance</title><style>body{margin:0;font-family:system-ui}iframe{border:0;${frameSize}}</style><iframe src="/review"></iframe><script>
 const frame=document.querySelector('iframe');
 window.addEventListener('message',async event=>{
  if(event.source!==frame.contentWindow||!event.data?.id)return;

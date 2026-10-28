@@ -82,7 +82,7 @@ test("connected group MCP previews all fields before writes and saves exactly on
   const { client, vault } = await fixture(context);
   await client.callTool({ name: "configure_vault", arguments: { vaultPath: vault, cardsDirectory: "NLP" } });
   const proposed = {
-    cards: [{ key: "nlp", splitReason: "NLP mechanism", draft: { ...draft("Tokenization"), fyiMarkdown: "Model vocabulary example." } }, { key: "encoding", splitReason: "General prerequisite", draft: draft("Unicode 字符") }],
+    cards: [{ key: "nlp", splitReason: "NLP mechanism", draft: { ...draft("Tokenization"), fyiMarkdown: "Model vocabulary example." } }, { key: "encoding", splitReason: "General prerequisite", destinationDirectory: "Fundamentals/Oct_26_26", draft: draft("Unicode 字符") }],
     relationships: [{ fromKey: "nlp", toKey: "encoding", reason: "UTF-8 bytes explain Chinese and emoji tokenization.", selected: true }],
   };
   const previewResult = await client.callTool({ name: "preview_capture", arguments: proposed });
@@ -94,9 +94,10 @@ test("connected group MCP previews all fields before writes and saves exactly on
   assert.equal(wrongOperation.error.code, "TOKEN_INVALID");
   const result = structured(await client.callTool({ name: "save_capture", arguments: { pendingToken: preview.pendingToken } }));
   assert.equal(result.ok, true); assert.equal(result.cards.length, 2);
-  assert.match(result.cards[0].markdown, /\[\[Unicode 字符\|Unicode 字符\]\]/);
+  assert.match(result.cards[0].markdown, /\[\[Fundamentals\/Oct_26_26\/Unicode 字符\|Unicode 字符\]\]/);
   assert.equal(structured(await client.callTool({ name: "save_capture", arguments: { pendingToken: preview.pendingToken } })).idempotentReplay, true);
-  assert.deepEqual((await readdir(path.join(vault, "NLP"))).sort(), ["Tokenization.md", "Unicode 字符.md"]);
+  assert.deepEqual(await readdir(path.join(vault, "NLP")), ["Tokenization.md"]);
+  assert.deepEqual(await readdir(path.join(vault, "Fundamentals/Oct_26_26")), ["Unicode 字符.md"]);
 });
 
 test("advertises seventeen explicit contracts, accurate annotations, and the MCP App resource", async (context) => {

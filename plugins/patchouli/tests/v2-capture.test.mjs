@@ -135,3 +135,45 @@ test('task/config/expiry checks apply to unused, in-flight and completed group t
   await assert.rejects(store.save(preview.pendingToken, 'task'), { code: 'CONFIGURATION_INVALID' });
   now = 1100; await assert.rejects(store.save(preview.pendingToken, 'task'), { code: 'TOKEN_EXPIRED' });
 });
+
+test('one capture spans directories, keeps duplicate titles distinct, and binds every destination through refresh/save', async t => {
+  const { store, engine, vault } = await setup(t);
+  const before = await engine.getConfiguration();
+  const data = input();
+  data.cards[0].destinationDirectory = 'NLP/Oct_26_26';
+  data.cards[1].destinationDirectory = 'Fundamentals/Oct_26_26';
+  data.cards[0].draft.title = data.cards[1].draft.title = 'Shared title';
+  const preview = await store.preview(data, 'task');
+  assert.equal(preview.cards.length, 2);
+  assert.equal(preview.cards[1].destinationRef, 'Fundamentals/Oct_26_26/Shared title.md');
+  await assert.rejects(readFile(path.join(vault, preview.cards[1].destinationRef)), { code: 'ENOENT' });
+  const { result } = await store.save(preview.pendingToken, 'task');
+  assert.equal(result.cards.length, 2);
+  assert.match(result.cards[0].card.markdown, /\[\[Fundamentals\/Oct_26_26\/Shared title\|Shared title\]\]/);
+  assert.equal((await store.save(preview.pendingToken, 'task')).idempotentReplay, true);
+  assert.deepEqual(await engine.getConfiguration(), before);
+  // Update retains its original directory while a new sibling goes elsewhere.
+  const updated = result.cards[1].card;
+  const next = { cards: [{ key: 'old', splitReason: 'Existing concept', cardRef: updated.cardRef, expectedRevision: updated.revision, draft: draft('Updated foundation') }, { key: 'new', splitReason: 'New concept', destinationDirectory: 'Engineering/Oct_26_26', draft: draft('New concept') }], relationships: [] };
+  const mixed = await store.preview(next, 'task');
+  assert.equal(mixed.cards[0].destinationRef, 'Fundamentals/Oct_26_26/Updated foundation.md');
+  assert.equal((await store.save(mixed.pendingToken, 'task')).result.cards.length, 2);
+  assert.deepEqual(await engine.getConfiguration(), before);
+});
+
+test('explicit directories reject escape and symlinks; previews beyond eight retain every member', async t => {
+  const { store, vault } = await setup(t);
+  for (const directory of ['../outside', '/tmp/outside', 'C:\\outside', 'a/../../b']) {
+    const data = input(); data.cards[1].destinationDirectory = directory;
+    await assert.rejects(store.preview(data, 'task'), { code: 'PATH_ESCAPE' });
+  }
+  const { symlink } = await import('node:fs/promises');
+  const outside = await mkdtemp(path.join(tmpdir(), 'patchouli-outside-')); t.after(() => rm(outside, { recursive: true, force: true }));
+  await symlink(outside, path.join(vault, 'escape'), process.platform === 'win32' ? 'junction' : 'dir');
+  const data = input(); data.cards[1].destinationDirectory = 'escape';
+  await assert.rejects(store.preview(data, 'task'), { code: 'PATH_ESCAPE' });
+  const many = { cards: Array.from({ length: 12 }, (_, i) => ({ key: `c${i}`, splitReason: 'Synthetic independent concept', destinationDirectory: `Group${i % 3}/Oct_26_26`, draft: draft(`Concept ${i}`) })), relationships: [] };
+  const preview = await store.preview(many, 'task');
+  assert.equal(preview.cards.length, 12);
+  assert.equal((await store.save(preview.pendingToken, 'task')).result.cards.length, 12);
+});

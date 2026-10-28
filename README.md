@@ -122,13 +122,15 @@ On Windows, use a local path such as `C:\Users\me\ExampleVault`. Patchouli also 
 4. **Confirm the save.** Say “save all” after reviewing, or use the save button in the review interface.
 5. **Open Obsidian.** Read your cards and follow their links to revisit related concepts.
 
+Multi-card reviews have Previous/Next buttons, a page count and a direct card selector. The card body scrolls independently, and edits survive paging. Markdown and formulas display in reading mode; choose Edit to reveal Markdown/LaTeX source and Done to render it again. Cards targeting different folders within the same vault share one review; each page shows its destination. A group supports up to 64 cards, with explicit numbered groups for larger captures. When the review UI is displayed, Patchouli does not repeat its contents in chat.
+
 Previewing does not write to the vault. If the review interface is unavailable, you can review and confirm in the conversation instead.
 
 ### One conversation can produce several cards
 
 If a discussion of tokenization explores Unicode in depth, Patchouli separates the concepts: one card explains tokenization, another covers character encoding, and a connection explains their relationship.
 
-Topic shifts, more general prerequisites, and important foundations that receive substantial explanation may each deserve a card. The deciding factor is whether a concept is independently reusable, rather than conversation length or the number of terms mentioned.
+Without a requested count, Patchouli prefers fewer substantial cards. Small branches (such as brief CBOW/Skip-gram introductions within Word2Vec) and brief clarifications in three or fewer questions stay with their parent. Developed prerequisites from another domain, clear technical transitions, important standalone concepts, or sustained clarification can justify a separate card. More than three questions is a depth signal, not an automatic split; substantial families such as PPO and GRPO can stand separately.
 
 ## What goes into a card?
 

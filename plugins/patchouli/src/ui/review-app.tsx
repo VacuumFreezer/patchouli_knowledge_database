@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
@@ -48,7 +48,7 @@ interface PreviewPayload {
 
 interface GroupMember {
   key: string; splitReason: string; selected: boolean; draft: ReviewDraft; resolvedDraft: ReviewDraft; destinationRef: string;
-  cardRef?: string; expectedRevision?: string; checkpointRefs?: { checkpointId: string; revision: string }[];
+  destinationDirectory?: string; cardRef?: string; expectedRevision?: string; checkpointRefs?: { checkpointId: string; revision: string }[];
 }
 interface GroupRelationship { fromKey: string; toKey: string; reason: string; selected: boolean }
 interface GroupPreview { cards: GroupMember[]; relationships: GroupRelationship[]; pendingToken: string; expiresAt: string }
@@ -171,6 +171,9 @@ function MarkdownPreview({ label, markdown }: { label: string; markdown: string 
         remarkPlugins={[remarkMath]}
         rehypePlugins={[rehypeKatex]}
         components={{
+          span: ({ node: _node, className, children, ...props }) => className?.includes("katex-error")
+            ? <span className="math-error" role="alert">Formula needs correction. Choose Edit to fix it.</span>
+            : <span className={className} {...props}>{children}</span>,
           img: ({ alt }) => <span className="image-placeholder">[Remote image omitted{alt ? ": " + alt : ""}]</span>,
         }}
       >
@@ -178,6 +181,25 @@ function MarkdownPreview({ label, markdown }: { label: string; markdown: string 
       </Markdown>
     </div>
   );
+}
+
+function MarkdownField({ id, label, value, rows, onChange }: {
+  id: string; label: string; value: string; rows: number; onChange: (value: string) => void;
+}): React.JSX.Element {
+  const [editing, setEditing] = useState(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (editing) editor.current?.focus(); }, [editing]);
+  return <div className="markdown-field">
+    <div className="markdown-toolbar">
+      <label htmlFor={editing ? id : undefined}>{label}</label>
+      <button type="button" className="quiet" aria-label={`${editing ? "Read" : "Edit"} ${label}`} aria-pressed={editing}
+        onClick={() => setEditing(current => !current)}>{editing ? "Done · Read" : "Edit"}</button>
+    </div>
+    <textarea ref={editor} hidden={!editing} id={id} rows={rows} value={value}
+      aria-label={`${label} Markdown and LaTeX source`} onChange={event => onChange(event.target.value)} />
+    <div hidden={editing}><MarkdownPreview label={label} markdown={value || "_No content._"} /></div>
+    {editing ? <p className="hint">Edit Markdown and LaTeX, then choose Done to read the rendered result.</p> : null}
+  </div>;
 }
 
 function DraftFields({ draft, setField }: {
@@ -198,30 +220,17 @@ function DraftFields({ draft, setField }: {
         </section>
 
         <section className="panel">
-          <label htmlFor="summary">Summary</label>
-          <p className="field-copy">Patchouli generated this concise synthesis. Edit it freely before saving.</p>
-          <textarea id="summary" rows={5} value={draft.summaryMarkdown} onChange={(event) => setField("summaryMarkdown", event.target.value)} />
-          <MarkdownPreview label="Summary" markdown={draft.summaryMarkdown} />
-          <label htmlFor="detail">Core</label>
-          <p className="field-copy">A concrete, paraphrased explanation from the target conversation. Markdown, headings from ### downward, and Obsidian math with $...$ or $$...$$ are supported.</p>
-          <textarea id="detail" rows={12} value={draft.detailMarkdown} onChange={(event) => setField("detailMarkdown", event.target.value)} />
-          <MarkdownPreview label="Core" markdown={draft.detailMarkdown} />
-          <label htmlFor="fyi">FYI</label>
-          <p className="hint">Optional examples, version-dependent figures, and peripheral observations.</p>
-          <textarea id="fyi" rows={6} value={draft.fyiMarkdown ?? ""} onChange={(event) => setField("fyiMarkdown", event.target.value)} />
-          <MarkdownPreview label="FYI" markdown={draft.fyiMarkdown ?? ""} />
+          <MarkdownField id="summary" label="Summary" value={draft.summaryMarkdown} rows={5} onChange={value => setField("summaryMarkdown", value)} />
+          <MarkdownField id="detail" label="Core" value={draft.detailMarkdown} rows={12} onChange={value => setField("detailMarkdown", value)} />
+          <MarkdownField id="fyi" label="FYI" value={draft.fyiMarkdown ?? ""} rows={6} onChange={value => setField("fyiMarkdown", value)} />
         </section>
 
         <fieldset className="panel">
           <legend>Evidence</legend>
           {draft.evidence.map((item, index) => (
             <div className="repeat" key={`evidence-${index}`}>
-              <label htmlFor={`claim-${index}`}>Paraphrased claim {index + 1}</label>
-              <input
-                id={`claim-${index}`}
-                value={item.claim}
-                onChange={(event) => setField("evidence", draft.evidence.map((current, itemIndex) => itemIndex === index ? { ...current, claim: event.target.value } : current))}
-              />
+              <MarkdownField id={`claim-${index}`} label={`Paraphrased claim ${index + 1}`} value={item.claim} rows={3}
+                onChange={value => setField("evidence", draft.evidence.map((current, itemIndex) => itemIndex === index ? { ...current, claim: value } : current))} />
               <label htmlFor={`reference-${index}`}>Source reference</label>
               <input
                 id={`reference-${index}`}
@@ -259,7 +268,7 @@ function DraftFields({ draft, setField }: {
                 checked={connection.selected}
                 onChange={(event) => setField("connections", draft.connections.map((current, itemIndex) => itemIndex === index ? { ...current, selected: event.target.checked } : current))}
               />
-              <span><strong>{connection.title}</strong><small>{connection.reason}</small></span>
+              <span><strong>{connection.title}</strong><MarkdownPreview label="Connection reason" markdown={connection.reason} /></span>
             </label>
           ))}
         </fieldset>
@@ -275,7 +284,13 @@ function CaptureReview({ initial }: { initial: GroupPreview }): React.JSX.Elemen
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<"reviewing" | "busy" | "saved" | "cancelled">("reviewing");
   const [feedback, setFeedback] = useState("");
-  const member = cards.find(card => card.key === active)!;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const activeIndex = Math.max(0, cards.findIndex(card => card.key === active));
+  const member = cards[activeIndex]!;
+  const navigate = (key: string) => {
+    setActive(key);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  };
   const editCard = (key: string, update: Partial<GroupMember>) => {
     setCards(current => current.map(card => card.key === key ? { ...card, ...update } : card));
     setDirty(true);
@@ -287,7 +302,7 @@ function CaptureReview({ initial }: { initial: GroupPreview }): React.JSX.Elemen
     setStatus("busy");
     try {
       const result = await request("tools/call", { name: "preview_capture", arguments: {
-        cards: cards.map(({ key, splitReason, selected, draft, cardRef, expectedRevision, checkpointRefs }) => ({ key, splitReason, selected, draft: toCardDraft(draft), ...(cardRef ? { cardRef, expectedRevision } : {}), ...(checkpointRefs ? { checkpointRefs } : {}) })),
+        cards: cards.map(({ key, splitReason, selected, draft, destinationDirectory, cardRef, expectedRevision, checkpointRefs }) => ({ key, splitReason, selected, ...(destinationDirectory ? { destinationDirectory } : {}), draft: toCardDraft(draft), ...(cardRef ? { cardRef, expectedRevision } : {}), ...(checkpointRefs ? { checkpointRefs } : {}) })),
         relationships,
       } }) as { structuredContent?: ToolStructuredContent };
       const output = result.structuredContent;
@@ -311,16 +326,32 @@ function CaptureReview({ initial }: { initial: GroupPreview }): React.JSX.Elemen
       setFeedback(action === "save" ? `Saved ${output.cards?.length ?? 0} cards.` : "Capture cancelled. Nothing written; private drafts retained.");
     } catch { setStatus("reviewing"); setFeedback("The host did not confirm completion. Retry this same review to avoid duplicates."); }
   };
-  return <main className="shell">
+  return <main className="shell capture-shell">
     <header><p className="eyebrow">Patchouli · Connected concepts</p><h1>Review this knowledge capture</h1>
       <p>{cards.filter(card => card.selected).length} cards selected. Review each concept and its connections, then save the group once.</p></header>
+    <nav className="card-pagination" aria-label="Card pagination">
+      <button type="button" disabled={activeIndex === 0 || status === "busy"} onClick={() => navigate(cards[activeIndex - 1]!.key)}>← Previous card</button>
+      <label className="card-jump">Card {activeIndex + 1} / {cards.length}
+        <select aria-label="Jump to card" value={member.key} disabled={status === "busy"} onChange={event => navigate(event.target.value)}>
+          {cards.map((card, index) => <option key={card.key} value={card.key}>{index + 1}. {card.draft.title}{card.selected ? "" : " (omitted)"}</option>)}
+        </select>
+      </label>
+      <button type="button" disabled={activeIndex === cards.length - 1 || status === "busy"} onClick={() => navigate(cards[activeIndex + 1]!.key)}>Next card →</button>
+    </nav>
+    <div className="capture-body" ref={bodyRef} role="region" aria-label="Card content" tabIndex={0}>
+    <p className="hint" data-destination>{member.cardRef ? "Update" : "New"}: {member.destinationRef}</p>
+    <fieldset disabled={status !== "reviewing"}><legend>{member.draft.title}</legend>
+      <label htmlFor="boundary">Why this is a separate concept</label><input id="boundary" value={member.splitReason} onChange={event => editCard(member.key, { splitReason: event.target.value })} />
+      <DraftFields key={member.key} draft={member.draft} setField={(key, value) => editCard(member.key, { draft: { ...member.draft, [key]: value } })} />
+    </fieldset>
+    <details className="capture-options"><summary>Choose cards and connections</summary>
     <fieldset disabled={status !== "reviewing"} className="panel"><legend>Concepts</legend>
       {cards.map(card => <div key={card.key} className="concept-row">
         <label><input type="checkbox" aria-label={`Include ${card.draft.title}`} checked={card.selected} onChange={event => {
           editCard(card.key, { selected: event.target.checked });
           if (!event.target.checked) setRelationships(current => current.map(link => link.fromKey === card.key || link.toKey === card.key ? { ...link, selected: false } : link));
         }} /> Include</label>
-        <button type="button" aria-pressed={active === card.key} onClick={() => setActive(card.key)}>{card.draft.title}</button>
+        <button type="button" aria-pressed={active === card.key} onClick={() => navigate(card.key)}>{card.draft.title}</button>
         <p>{card.splitReason}</p><small>{card.cardRef ? "Update" : "New"}: {card.destinationRef}</small>
       </div>)}
     </fieldset>
@@ -330,16 +361,14 @@ function CaptureReview({ initial }: { initial: GroupPreview }): React.JSX.Elemen
         const to = cards.find(card => card.key === link.toKey)!;
         return <div key={`${link.fromKey}:${link.toKey}`} className="repeat">
           <label><input type="checkbox" checked={link.selected} disabled={!from.selected || !to.selected} onChange={event => { setRelationships(current => current.map((item, i) => i === index ? { ...item, selected: event.target.checked } : item)); setDirty(true); }} />{from.draft.title} → {to.draft.title}</label>
-          <label htmlFor={`peer-reason-${index}`}>Relationship reason</label>
-          <input id={`peer-reason-${index}`} value={link.reason} onChange={event => { setRelationships(current => current.map((item, i) => i === index ? { ...item, reason: event.target.value } : item)); setDirty(true); }} />
+          <MarkdownField id={`peer-reason-${index}`} label="Relationship reason" value={link.reason} rows={3}
+            onChange={value => { setRelationships(current => current.map((item, i) => i === index ? { ...item, reason: value } : item)); setDirty(true); }} />
           <small>Peer target: {to.destinationRef}{dirty ? " (refresh to resolve edits)" : ""}</small>
         </div>;
       })}
     </fieldset>
-    <fieldset disabled={status !== "reviewing"}><legend>{member.draft.title}</legend>
-      <label htmlFor="boundary">Why this is a separate concept</label><input id="boundary" value={member.splitReason} onChange={event => editCard(member.key, { splitReason: event.target.value })} />
-      <DraftFields draft={member.draft} setField={(key, value) => editCard(member.key, { draft: { ...member.draft, [key]: value } })} />
-    </fieldset>
+    </details>
+    </div>
     <div className="actions">
       <button type="button" disabled={status !== "reviewing"} onClick={() => void finish("cancel")}>Cancel capture</button>
       <button type="button" disabled={!dirty || status !== "reviewing"} onClick={() => void refresh()}>Refresh preview</button>

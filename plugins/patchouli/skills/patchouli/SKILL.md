@@ -14,7 +14,7 @@ Use the local `patchouli` MCP tools to capture knowledge or answer from the user
 - **Launch:** The user writes `$patchouli launch` or clearly asks to launch/start compaction-safe Patchouli capture for this task. Read [references/launch.md](references/launch.md) and follow it. A casual mention of Patchouli is not launch authorization.
 - **Capture:** The user wants to save, condense, or remember knowledge from this conversation or supplied text. Read [references/capture.md](references/capture.md) and follow it.
 - **Inquiry:** The user asks to search, browse, or answer from their Patchouli knowledge base. Read [references/inquiry.md](references/inquiry.md) and follow it.
-- If both are requested, preserve the user's requested order. Review the complete proposed capture and accept one confirmation for all selected cards.
+- If both are requested, preserve the user's requested order. Review the complete proposed capture in the UI, with no duplicate card text in chat when that UI is displayed, and accept one confirmation for all selected cards. Use a full text review only when the UI is unavailable.
 - If neither intent is present, do not activate Patchouli merely because the conversation contains educational material.
 
 For the Launch route, after `launch_patchouli` succeeds, begin the final response with the supplied launch image using Markdown `![Patchouli](<indicatorImagePath>)` (substitute the actual returned absolute path), followed by the heading `# Patchouli capture active`. Use the supplied PNG, not the former leaf emoji. Keep the text status so activation is clear even in a client that cannot display images.

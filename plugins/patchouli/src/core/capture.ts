@@ -1,3 +1,5 @@
+import path from "node:path";
+import { normalizeRelativePath } from "./paths.js";
 import { randomBytes } from "node:crypto";
 import { normalizeCardDraft } from "./cards.js";
 import { PatchouliError } from "./errors.js";
@@ -10,6 +12,8 @@ export interface CaptureMember {
   splitReason: string;
   selected?: boolean;
   draft: CardDraft;
+  /** Exact vault-relative folder for a new card, including any date/topic layer. */
+  destinationDirectory?: string;
   cardRef?: string;
   expectedRevision?: string;
   checkpointRefs?: CheckpointReference[];
@@ -53,6 +57,16 @@ export class CaptureStore {
   constructor(readonly engine: VaultCardEngine, readonly checkpoints: CheckpointStore,
     readonly ttlMs = 15 * 60 * 1000, readonly now = Date.now) {}
 
+  #memberEngine(member: CaptureMember): VaultCardEngine {
+    if (member.destinationDirectory !== undefined) return this.engine.forDirectory(member.destinationDirectory);
+    if (member.cardRef) return this.#referenceEngine(member.cardRef);
+    return this.engine;
+  }
+  #referenceEngine(cardRef: string): VaultCardEngine {
+    const directory = path.posix.dirname(normalizeRelativePath(cardRef, "cardRef"));
+    // Root-level cards retain the engine's normal configured boundary.
+    return directory === "." ? this.engine : this.engine.forDirectory(directory);
+  }
   async #configuration(): Promise<string> {
     return JSON.stringify(await this.engine.configurationStore.requireConfiguration());
   }
@@ -62,7 +76,7 @@ export class CaptureStore {
     if (refs.some(ref => !available.has(referenceKey(ref)))) throw new PatchouliError("CHECKPOINT_NOT_FOUND", "Checkpoint drafts changed. Read them and preview again.");
   }
   async preview(input: CaptureInput, sessionId: string): Promise<CapturePreview> {
-    if (input.cards.length < 1 || input.cards.length > 8) throw new PatchouliError("VALIDATION_ERROR", "A capture contains one to eight concepts.");
+    if (input.cards.length < 1 || input.cards.length > 64) throw new PatchouliError("VALIDATION_ERROR", "A capture contains one to 64 concepts.");
     const configuration = await this.#configuration();
     const keys = new Set<string>();
     const destinations = new Set<string>();
@@ -72,11 +86,13 @@ export class CaptureStore {
       if (!/^[A-Za-z0-9_-]{1,64}$/u.test(member.key) || keys.has(member.key) || !member.splitReason.trim()) throw new PatchouliError("VALIDATION_ERROR", "Each concept needs a unique temporary key and a meaningful boundary reason.");
       keys.add(member.key);
       if (Boolean(member.cardRef) !== Boolean(member.expectedRevision)) throw new PatchouliError("VALIDATION_ERROR", "An update requires both cardRef and expectedRevision.");
+      if (member.cardRef && member.destinationDirectory !== undefined) throw new PatchouliError("VALIDATION_ERROR", "Updates keep their existing folder; destinationDirectory is only for new cards.");
+      const memberEngine = this.#memberEngine(member);
       const draft = normalizeCardDraft(member.draft);
       const selected = member.selected !== false;
       const inspection = member.cardRef
-        ? await this.engine.inspectCardUpdate(member.cardRef, member.expectedRevision!, draft)
-        : await this.engine.inspectDraft(draft);
+        ? await memberEngine.inspectCardUpdate(member.cardRef, member.expectedRevision!, draft)
+        : await memberEngine.inspectDraft(draft);
       const destinationRef = "destination" in inspection ? inspection.destination.cardRef : inspection.collision.cardRef;
       const collision = "destination" in inspection ? inspection.destination.collision : inspection.collision.exists;
       if (selected && collision) throw new PatchouliError("COLLISION", "A capture destination already exists.", { destinationRef });
@@ -114,7 +130,7 @@ export class CaptureStore {
         if (peer) {
           if (!peer.selected || !relationships.some(r => r.fromKey === card.key && r.toKey === peer.key && r.selected)) throw new PatchouliError("VALIDATION_ERROR", "Use relationships for selected in-group connections.");
         } else {
-          const existing = await this.engine.getCard(connection.cardRef);
+          const existing = await this.#referenceEngine(connection.cardRef).getCard(connection.cardRef);
           if (cards.some(item => item.cardRef && folded(item.cardRef) === folded(existing.cardRef))) throw new PatchouliError("VALIDATION_ERROR", "Use a peer relationship for a card updated in this capture, so title changes remain consistent.");
           connection.cardRef = existing.cardRef;
         }
@@ -155,23 +171,25 @@ export class CaptureStore {
       await this.#checkReferences(record.sessionId, allRefs);
       // Preflight the entire group before the first mutation and every retry.
       for (const member of selected) {
+        const memberEngine = this.#memberEngine(member);
         const receipt = record.saved.get(member.key);
         if (receipt) {
-          if ((await this.engine.getCard(receipt.card.cardRef)).revision !== receipt.card.revision) throw new PatchouliError("REVISION_CONFLICT", "A partially saved card changed. Keep the edit and review remaining work again.", { cardRef: receipt.card.cardRef });
+          if ((await memberEngine.getCard(receipt.card.cardRef)).revision !== receipt.card.revision) throw new PatchouliError("REVISION_CONFLICT", "A partially saved card changed. Keep the edit and review remaining work again.", { cardRef: receipt.card.cardRef });
         } else if (member.cardRef) {
-          const inspection = await this.engine.inspectCardUpdate(member.cardRef, member.expectedRevision!, member.resolvedDraft);
+          const inspection = await memberEngine.inspectCardUpdate(member.cardRef, member.expectedRevision!, member.resolvedDraft);
           if (inspection.destination.collision || inspection.destination.cardRef !== member.destinationRef) throw new PatchouliError("COLLISION", "An update destination changed after group preview.");
-        } else if ((await this.engine.inspectDraft(member.resolvedDraft)).collision.exists) throw new PatchouliError("COLLISION", "A capture destination appeared after preview.", { cardRef: member.destinationRef });
+        } else if ((await memberEngine.inspectDraft(member.resolvedDraft)).collision.exists) throw new PatchouliError("COLLISION", "A capture destination appeared after preview.", { cardRef: member.destinationRef });
         for (const link of member.resolvedDraft.connections.filter(c => c.selected)) {
-          if (!selected.some(c => c.destinationRef === link.cardRef)) await this.engine.getCard(link.cardRef);
+          if (!selected.some(c => c.destinationRef === link.cardRef)) await this.#referenceEngine(link.cardRef).getCard(link.cardRef);
         }
       }
       for (const member of selected) {
         if (record.saved.has(member.key)) continue;
         if (await this.#configuration() !== record.configuration) throw new PatchouliError("CONFIGURATION_INVALID", "Vault configuration changed while saving the group.");
+        const memberEngine = this.#memberEngine(member);
         const saved = member.cardRef
-          ? await this.engine.updateCard(member.cardRef, member.expectedRevision!, member.resolvedDraft)
-          : await this.engine.writeCard(member.resolvedDraft);
+          ? await memberEngine.updateCard(member.cardRef, member.expectedRevision!, member.resolvedDraft)
+          : await memberEngine.writeCard(member.resolvedDraft);
         record.saved.set(member.key, saved);
       }
       const retainedCheckpointRefs = allRefs.filter(ref => record.preview.cards.some(c => !c.selected && c.checkpointRefs?.some(other => referenceKey(other) === referenceKey(ref))));
