@@ -177,3 +177,33 @@ test('explicit directories reject escape and symlinks; previews beyond eight ret
   assert.equal(preview.cards.length, 12);
   assert.equal((await store.save(preview.pendingToken, 'task')).result.cards.length, 12);
 });
+
+test('background checks stay bound to the vault, task and latest review revision', async t => {
+  const { engine, store, vault } = await setup(t);
+  const originalToken = (await store.preview(input(), 'task')).pendingToken;
+  const data = input();
+  const check = (revision, session = 'task') => store.preview({ ...data, refresh: { originalToken, revision } }, session);
+  await assert.rejects(check(1, 'other'), { code: 'TOKEN_INVALID' });
+  await engine.configureVault({ vaultPath: vault, cardsDirectory: 'Other' });
+  await assert.rejects(check(1), { code: 'CONFIGURATION_INVALID' });
+  await engine.configureVault({ vaultPath: vault, cardsDirectory: 'NLP' });
+  const old = await check(1);
+  data.cards[1].draft.title = 'Updated Unicode';
+  const latest = await check(3);
+  await assert.rejects(check(2), { code: 'TOKEN_CONSUMED' });
+  await assert.rejects(store.save(originalToken, 'task'), { code: 'TOKEN_INVALID' });
+  await assert.rejects(store.save(old.pendingToken, 'task'), { code: 'TOKEN_INVALID' });
+  assert.equal((await engine.scanCards()).length, 0);
+  const { result } = await store.save(latest.pendingToken, 'task');
+  assert.match(result.cards[0].card.markdown, /\[\[Updated Unicode\|Updated Unicode\]\]/);
+  await assert.rejects(check(4), { code: 'TOKEN_CONSUMED' });
+});
+
+test('cancelling via the original receipt closes the refreshed group without writes', async t => {
+  const { engine, store } = await setup(t);
+  const originalToken = (await store.preview(input(), 'task')).pendingToken;
+  const fresh = await store.preview({ ...input(), refresh: { originalToken, revision: 1 } }, 'task');
+  assert.equal((await store.save(originalToken, 'task', 'cancel')).result.cancelled, true);
+  await assert.rejects(store.save(fresh.pendingToken, 'task'), { code: 'TOKEN_CONSUMED' });
+  assert.equal((await engine.scanCards()).length, 0);
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+### 2026-12-15 — Review cards as notes
+
+### 2026-12-15 — Edit formulas in place
+
 ### 2026-10-26 — Readable formulas and cross-directory review
 
 ### 2026-10-23 — Paged previews and fewer fragmented cards

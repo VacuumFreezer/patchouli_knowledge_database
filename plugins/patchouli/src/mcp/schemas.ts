@@ -97,6 +97,10 @@ export const captureRelationshipSchema = z.strictObject({
   reason: requiredInlineText, selected: z.boolean(),
 });
 export const captureInputShape = {
+  refresh: z.strictObject({
+    originalToken: z.string().min(1).max(128),
+    revision: z.number().int().positive(),
+  }).optional().describe("Used by the review UI for ordered background checks. Omit for a new preview."),
   cards: z.array(captureMemberSchema).min(1).max(64),
   relationships: z.array(captureRelationshipSchema).max(4032),
 };

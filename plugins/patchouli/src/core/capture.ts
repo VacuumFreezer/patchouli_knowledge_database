@@ -19,7 +19,11 @@ export interface CaptureMember {
   checkpointRefs?: CheckpointReference[];
 }
 export interface CaptureRelationship { fromKey: string; toKey: string; reason: string; selected: boolean }
-export interface CaptureInput { cards: CaptureMember[]; relationships: CaptureRelationship[] }
+export interface CaptureInput {
+  cards: CaptureMember[];
+  relationships: CaptureRelationship[];
+  refresh?: { originalToken: string; revision: number };
+}
 export interface CaptureMemberPreview extends CaptureMember {
   selected: boolean;
   draft: NormalizedCardDraft;
@@ -41,6 +45,9 @@ export interface CaptureResult {
 }
 interface CaptureRecord {
   preview: CapturePreview;
+  originalToken: string;
+  revision: number;
+  verifiedRevision: number;
   sessionId: string;
   configuration: string;
   saved: Map<string, SavedCard>;
@@ -78,6 +85,17 @@ export class CaptureStore {
   async preview(input: CaptureInput, sessionId: string): Promise<CapturePreview> {
     if (input.cards.length < 1 || input.cards.length > 64) throw new PatchouliError("VALIDATION_ERROR", "A capture contains one to 64 concepts.");
     const configuration = await this.#configuration();
+    // The original token identifies the review across edits. Only the newest
+    // successful version can be saved. Cancellation also works during refresh.
+    const original = input.refresh?.originalToken;
+    const record = original ? this.#records.get(original) : undefined;
+    if (input.refresh) {
+      if (!record || record.originalToken !== original || record.sessionId !== sessionId) throw new PatchouliError("TOKEN_INVALID", "Unknown review. Preview again.");
+      if (this.now() >= Date.parse(record.preview.expiresAt)) throw new PatchouliError("TOKEN_EXPIRED", "Review expired. Preview again.");
+      if (configuration !== record.configuration) throw new PatchouliError("CONFIGURATION_INVALID", "The vault changed. Restore it or start a new preview.");
+      if (record.action || input.refresh.revision <= record.revision) throw new PatchouliError("TOKEN_CONSUMED", "This review changed. Use the latest preview.");
+      record.revision = input.refresh.revision;
+    }
     const keys = new Set<string>();
     const destinations = new Set<string>();
     const targets = new Set<string>();
@@ -139,7 +157,17 @@ export class CaptureStore {
     if (await this.#configuration() !== configuration) throw new PatchouliError("CONFIGURATION_INVALID", "Vault configuration changed during preview. Preview again.");
     for (const [token, record] of this.#records) if (this.now() >= Date.parse(record.preview.expiresAt) && !record.inFlight) this.#records.delete(token);
     const preview: CapturePreview = { cards, relationships, pendingToken: randomBytes(32).toString("base64url"), expiresAt: new Date(this.now() + this.ttlMs).toISOString(), confirmationRequired: true };
-    this.#records.set(preview.pendingToken, { preview: structuredClone(preview), sessionId, configuration, saved: new Map() });
+    if (record && input.refresh) {
+      if (record.action || record.revision !== input.refresh.revision || this.#records.get(record.originalToken) !== record) {
+        throw new PatchouliError("TOKEN_CONSUMED", "This review was superseded or closed.");
+      }
+      if (record.preview.pendingToken !== original) this.#records.delete(record.preview.pendingToken);
+      record.verifiedRevision = record.revision;
+      record.preview = structuredClone(preview);
+      this.#records.set(preview.pendingToken, record);
+    } else {
+      this.#records.set(preview.pendingToken, { originalToken: preview.pendingToken, revision: 0, verifiedRevision: 0, preview: structuredClone(preview), sessionId, configuration, saved: new Map() });
+    }
     return preview;
   }
 
@@ -148,6 +176,7 @@ export class CaptureStore {
     if (!record || record.sessionId !== sessionId) throw new PatchouliError("TOKEN_INVALID", "This capture token is unknown or belongs to another task/operation.");
     if (this.now() >= Date.parse(record.preview.expiresAt)) throw new PatchouliError("TOKEN_EXPIRED", "The capture review expired. Read saved cards and preview any remaining work again.");
     if (await this.#configuration() !== record.configuration) throw new PatchouliError("CONFIGURATION_INVALID", "Vault configuration changed after review. Restore it or preview again.");
+    if (action === "save" && (record.preview.pendingToken !== token || record.revision !== record.verifiedRevision)) throw new PatchouliError("TOKEN_INVALID", "Use the latest reviewed version to save.");
     if (record.action && record.action !== action) throw new PatchouliError("TOKEN_CONSUMED", "This capture token has already been used for another action.");
     if (record.result) return { result: structuredClone(record.result), idempotentReplay: true };
     if (record.inFlight) return { result: structuredClone(await record.inFlight), idempotentReplay: true };

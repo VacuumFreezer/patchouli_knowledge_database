@@ -89,14 +89,14 @@ test("group UI edits all fields, refreshes renamed peer targets, and saves only 
   const button = text => [...window.document.querySelectorAll('button')].find(element => element.textContent === text);
   const reply = (call, structuredContent) => window.dispatchEvent(new window.MessageEvent('message', { source: window.parent, data: { jsonrpc: '2.0', id: call.id, result: { structuredContent } } }));
   try {
-    assert.match(window.document.body.textContent, /Tokenization → Unicode/);
+    assert.match(window.document.querySelector('.connections h2').textContent, /1 selected/);
+    assert.equal(button('Refresh preview'), undefined);
     button('Unicode').click(); await waitFor(() => window.document.querySelector('#title').value === 'Unicode');
     input(window, '#title', 'Unicode renamed'); input(window, '#fyi', 'Worked example revised.');
     input(window, '#detail', 'Core with $x^2$.'); input(window, '#claim-0', 'Edited evidence');
     input(window, '#source-label-0', 'Edited source'); input(window, '#peer-reason-0', 'Chinese and emoji use UTF-8 bytes.');
     await waitFor(() => button('Save all selected cards').disabled);
     assert.equal(messages.some(message => message.params?.name === 'save_capture'), false);
-    button('Refresh preview').click();
     const refresh = await waitFor(() => messages.find(message => message.params?.name === 'preview_capture'));
     const args = refresh.params.arguments;
     assert.equal(args.cards[1].draft.title, 'Unicode renamed'); assert.equal(args.cards[1].draft.fyiMarkdown, 'Worked example revised.');
@@ -248,7 +248,7 @@ test("renders an update review and calls only update_card after confirmation", a
   };
   const { dom, window, messages } = await widget(updatePreview);
   try {
-    assert.match(window.document.querySelector("h1").textContent, /Refine/u);
+    assert.equal(window.document.querySelector("h1 #title").value, "UI Review");
     assert.match(window.document.querySelector('button[type="submit"]').textContent, /Update card/u);
     window.document.querySelector('button[type="submit"]').click();
     const call = await waitFor(
@@ -306,7 +306,7 @@ test("pagination reaches all eight cards, preserves edits and selection, and doe
     button('← Previous card').click();
     await waitFor(() => window.document.querySelector('#title').value === 'Concept 7');
     assert.equal(button('Save all selected cards').disabled, true);
-    assert.equal(messages.some(message => message.method === 'tools/call'), false);
+    assert.equal(messages.some(message => message.params?.name === 'save_capture'), false);
   } finally { dom.window.close(); }
 });
 
@@ -329,33 +329,6 @@ test("paging alone keeps save available; a replacement capture resets to its fir
   } finally { dom.window.close(); }
 });
 
-test("Markdown fields read as rendered math by default and reveal source only when editing", async () => {
-  const { dom, window, messages } = await widget(groupPreview(), true);
-  const button = label => window.document.querySelector(`button[aria-label="${label}"]`);
-  try {
-    assert.equal(window.document.querySelector('#detail').hidden, true);
-    const rendered = window.document.querySelector('[data-preview-for="core"]');
-    assert.equal(rendered.parentElement.hidden, false);
-    assert.ok(rendered.querySelector('.katex-display'));
-    assert.ok(rendered.querySelector('.katex-mathml math'));
-    button('Edit Core').click();
-    await waitFor(() => !window.document.querySelector('#detail').hidden);
-    assert.equal(rendered.parentElement.hidden, true);
-    assert.match(window.document.querySelector('#detail').value, /\\int_0\^1/);
-    assert.equal(window.document.activeElement.id, 'detail');
-    input(window, '#detail', 'Edited $E=mc^2$.\n\n$$\\frac{a}{b}$$');
-    button('Read Core').click();
-    await waitFor(() => window.document.querySelector('#detail').hidden && rendered.querySelectorAll('.katex').length === 2);
-    assert.equal(messages.some(message => message.params?.name === 'save_capture'), false);
-    [...window.document.querySelectorAll('button')].find(b => b.textContent === 'Next card →').click();
-    await waitFor(() => window.document.querySelector('#title').value === 'Unicode');
-    assert.equal(window.document.querySelector('#detail').hidden, true);
-    [...window.document.querySelectorAll('button')].find(b => b.textContent === '← Previous card').click();
-    await waitFor(() => window.document.querySelector('#detail').value.includes('E=mc^2'));
-    assert.equal(window.document.querySelector('#detail').hidden, true);
-  } finally { dom.window.close(); }
-});
-
 test("mixed-directory cards all remain pageable and refresh retains exact destination overrides", async () => {
   const group = groupPreview();
   group.cards = Array.from({ length: 12 }, (_, i) => ({ ...group.cards[i % 2], key: `c${i}`, destinationDirectory: `${i % 2 ? 'Fundamentals' : 'NLP'}/Oct_26_26`, destinationRef: `${i % 2 ? 'Fundamentals' : 'NLP'}/Oct_26_26/Card ${i}.md`, draft: { ...group.cards[i % 2].draft, title: `Card ${i}` } }));
@@ -369,21 +342,230 @@ test("mixed-directory cards all remain pageable and refresh retains exact destin
       assert.ok(window.document.querySelector('[data-destination]').textContent.includes(group.cards[i].destinationRef));
     }
     input(window, '#summary', 'Edited final card.');
-    [...window.document.querySelectorAll('button')].find(b => b.textContent === 'Refresh preview').click();
     const refresh = await waitFor(() => messages.find(m => m.params?.name === 'preview_capture'));
     assert.equal(refresh.params.arguments.cards.length, 12);
     assert.deepEqual(Array.from(refresh.params.arguments.cards, c => c.destinationDirectory), group.cards.map(c => c.destinationDirectory));
   } finally { dom.window.close(); }
 });
 
-test("invalid math reports an editing hint in reading mode while preserving exact source", async () => {
-  const data = preview(); data.draft.detailMarkdown += '\n\n$\\sqrt{$';
-  const { dom, window } = await widget(data);
+test("clicking a repeated formula edits only that occurrence, including after a length-changing direct switch", async () => {
+  const data = preview();
+  const prefix = '中文😀 $z$ and $z$ with `$z$` and \\$3.\n\n';
+  data.draft.detailMarkdown = prefix + data.draft.detailMarkdown;
+  const { dom, window, messages } = await widget(data);
+  const doc = window.document;
+  const formulas = () => doc.querySelectorAll('[data-preview-for="core"] button.formula');
   try {
-    assert.match(window.document.querySelector('.math-error').textContent, /Choose Edit/);
-    assert.doesNotMatch(window.document.querySelector('[data-preview-for="core"]').textContent, /\\sqrt\{/);
-    window.document.querySelector('button[aria-label="Edit Core"]').click();
-    await waitFor(() => !window.document.querySelector('#detail').hidden);
-    assert.match(window.document.querySelector('#detail').value, /\\sqrt\{/);
+    assert.equal(formulas().length, 4);
+    formulas()[1].querySelector('.katex').click();
+    await waitFor(() => doc.activeElement.classList.contains('formula-source'));
+    assert.equal(doc.activeElement.value, '$z$');
+    assert.equal(doc.activeElement.selectionStart, 2);
+    assert.equal(doc.querySelectorAll('.markdown-field textarea:not([hidden])').length, 1);
+    assert.equal(formulas().length, 3);
+    assert.ok(doc.querySelector('.katex-display'));
+    const field = input(window, '.formula-source', '$\\frac{1');
+    await waitFor(() => doc.querySelector('#detail').value.includes('$\\frac{1'));
+    assert.equal(field, doc.activeElement);
+    input(window, '.formula-source', '$\\frac{1}{2}$');
+    await waitFor(() => doc.querySelector('#detail').value.includes('$\\frac{1}{2}$'));
+    formulas()[1].click();
+    await waitFor(() => doc.activeElement.value === '$x^2$');
+    input(window, '.formula-source', '$y$');
+    doc.querySelector('#title').focus();
+    await waitFor(() => formulas().length === 4 && !doc.querySelector('.formula-source'));
+    assert.ok(formulas()[1].querySelector('.mfrac'));
+    doc.querySelector('button[type="submit"]').click();
+    const save = await waitFor(() => messages.find(m => m.params?.name === 'save_card'));
+    assert.equal(save.params.arguments.draft.detailMarkdown,
+      data.draft.detailMarkdown.replace('and $z$', 'and $\\frac{1}{2}$').replace('$x^2$', '$y$'));
+  } finally { dom.window.close(); }
+});
+
+test("display math auto-renders on blur, survives paging, and refresh sends exact source", async () => {
+  const group = groupPreview();
+  const { dom, window, messages } = await widget(group, true);
+  const doc = window.document;
+  const click = label => [...doc.querySelectorAll('button')].find(b => b.textContent === label).click();
+  const display = '$$\n\\sum_{i=1}^n i = \\frac{n(n+1)}2\n$$';
+  try {
+    doc.querySelector('.katex-display').click();
+    await waitFor(() => doc.activeElement.value?.includes('\\int_0'));
+    assert.equal(doc.activeElement.value, '$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$');
+    assert.equal(doc.activeElement.selectionStart, doc.activeElement.value.length - 3);
+    assert.ok(doc.querySelector('.formula.inline .katex-mathml math'));
+    input(window, '.formula-source', display);
+    doc.activeElement.blur();
+    await waitFor(() => doc.querySelector('.katex-display .mfrac') && !doc.querySelector('.formula-source'));
+    click('Next card →');
+    await waitFor(() => doc.querySelector('#title').value === 'Unicode');
+    assert.ok(doc.querySelector('#detail').value.includes('\\int_0'));
+    click('← Previous card');
+    await waitFor(() => doc.querySelector('#title').value === 'Tokenization');
+    assert.ok(doc.querySelector('#detail').value.includes(display));
+    const call = await waitFor(() => messages.find(m => m.params?.name === 'preview_capture'));
+    assert.ok(call.params.arguments.cards[0].draft.detailMarkdown.includes(display));
+    assert.equal(call.params.arguments.cards[1].draft.detailMarkdown, group.cards[1].draft.detailMarkdown);
+    assert.equal(messages.some(m => m.params?.name === 'save_capture'), false);
+  } finally { dom.window.close(); }
+});
+
+test("an invalid formula is fixable in place, and code samples stay literal", async () => {
+  const data = preview();
+  data.draft.detailMarkdown += '\n\n$\\sqrt{$\n\n```python\nprint("$x$")\n```';
+  const { dom, window } = await widget(data);
+  const doc = window.document;
+  try {
+    assert.match(doc.querySelector('.math-error').textContent, /Click to correct/);
+    assert.equal(doc.querySelector('pre code').textContent.trim(), 'print("$x$")');
+    doc.querySelector('.math-error').click();
+    await waitFor(() => doc.activeElement.value === '$\\sqrt{$');
+    input(window, '.formula-source', '$\\sqrt{x}$');
+    doc.activeElement.blur();
+    await waitFor(() => !doc.querySelector('.math-error') && doc.querySelector('.katex .sqrt'));
+    assert.equal(doc.querySelectorAll('button.formula').length, 3);
+  } finally { dom.window.close(); }
+});
+
+test("prose stays editable and formula editing in a connection does not toggle selection", async () => {
+  const data = preview();
+  data.draft.connections[0].reason = 'Dependency $x$';
+  const { dom, window } = await widget(data);
+  const doc = window.document;
+  try {
+    doc.querySelector('button[aria-label="Summary Markdown"]').click();
+    await waitFor(() => doc.activeElement.id === 'summary');
+    input(window, '#summary', 'Updated prose with $n$.');
+    doc.activeElement.blur();
+    await waitFor(() => doc.querySelector('[data-preview-for="summary"] .katex'));
+    doc.querySelector('.connection button.formula').click();
+    await waitFor(() => doc.activeElement.value === '$x$');
+    input(window, '.formula-source', '$y$');
+    doc.activeElement.blur();
+    await waitFor(() => doc.querySelector('#connection-0').value === 'Dependency $y$');
+    assert.equal(doc.querySelector('.connection input').checked, false);
+  } finally { dom.window.close(); }
+});
+
+function respond(window, call, structuredContent) {
+  window.dispatchEvent(new window.MessageEvent('message', {
+    source: window.parent, data: { jsonrpc: '2.0', id: call.id, result: { structuredContent } },
+  }));
+}
+
+test("note opens with a single title, Summary and Core. Click edits only the chosen block", async () => {
+  const data = preview();
+  data.draft.detailMarkdown = '### Section\n\nFirst.\n\nSecond.\n\n' + data.draft.detailMarkdown;
+  const { dom, window, messages } = await widget(data);
+  const doc = window.document;
+  try {
+    assert.equal(doc.querySelectorAll('h1').length, 1);
+    assert.deepEqual([...doc.querySelectorAll('h2')].slice(0, 3).map(h => h.textContent), ['Summary', 'Core', 'FYI']);
+    for (const selector of ['#categories', '#source-label-0']) assert.equal(doc.querySelector(selector).closest('details').open, false);
+    const core = doc.querySelector('[data-preview-for="core"]');
+    core.querySelectorAll('p')[1].click();
+    await waitFor(() => doc.activeElement.value === 'Second.');
+    assert.ok(core.querySelector('.katex'));
+    assert.equal(core.querySelector('p').textContent, 'First.');
+    input(window, '.block-source', 'Updated **second**.');
+    doc.activeElement.blur();
+    await waitFor(() => core.querySelector('strong')?.textContent === 'second');
+    assert.equal(doc.querySelector('#detail').value, data.draft.detailMarkdown.replace('Second.', 'Updated **second**.'));
+    input(window, '#title', 'Edited: Title');
+    await waitFor(() => doc.querySelector('[data-destination]').textContent.endsWith('Edited- Title.md'));
+    assert.equal(messages.some(m => m.method === 'tools/call'), false);
+  } finally { dom.window.close(); }
+});
+
+test("vault links and peers share a count, incoming links navigate without duplicating outbound links", async () => {
+  const group = groupPreview();
+  group.cards[0].draft.connections = [{ ...preview().draft.connections[0], selected: true }];
+  const { dom, window, messages } = await widget(group, true);
+  const doc = window.document;
+  try {
+    const heading = () => doc.querySelector('.connections h2').textContent;
+    assert.match(heading(), /2 selected/);
+    doc.querySelector('.connection .link').click();
+    const read = await waitFor(() => messages.find(m => m.params?.name === 'get_card'));
+    assert.equal(read.params.arguments.cardRef, 'Patchouli/Related.md');
+    respond(window, read, { ok: true, card: { bodyMarkdown: 'Related **note** $x$' } });
+    await waitFor(() => doc.querySelector('.vault-reader .katex'));
+    assert.equal(doc.querySelector('.vault-reader button'), null);
+    doc.querySelector('.connection input').click();
+    await waitFor(() => /1 selected/.test(heading()));
+    doc.querySelectorAll('.connection .link')[1].click();
+    await waitFor(() => doc.querySelector('#title').value === 'Unicode');
+    assert.match(heading(), /0 selected.*1 incoming/);
+    doc.querySelector('.connection input').click();
+    await waitFor(() => /0 incoming/.test(heading()));
+    doc.querySelector('.connection .link').click();
+    await waitFor(() => doc.querySelector('#title').value === 'Tokenization');
+    assert.match(heading(), /0 selected/);
+    const refresh = await waitFor(() => messages.find(m => m.params?.name === 'preview_capture'));
+    assert.equal(refresh.params.arguments.relationships[0].selected, false);
+    assert.equal(refresh.params.arguments.cards[0].draft.connections.length, 1);
+    assert.equal(refresh.params.arguments.cards[0].draft.connections[0].selected, false);
+  } finally { dom.window.close(); }
+});
+
+test("only the latest automatic check can enable save, without stealing focus or trimming input", async () => {
+  const { dom, window, messages } = await widget(groupPreview(), true);
+  const doc = window.document;
+  const refreshes = () => messages.filter(m => m.params?.name === 'preview_capture');
+  try {
+    doc.querySelector('[data-preview-for="summary"] p').click();
+    await waitFor(() => doc.querySelector('.block-source'));
+    const field = input(window, '.block-source', 'First');
+    input(window, '.block-source', 'Second');
+    const older = await waitFor(() => refreshes()[0]);
+    assert.equal(older.params.arguments.cards[0].draft.summaryMarkdown, 'Second');
+    input(window, '.block-source', 'Latest ');
+    const newer = await waitFor(() => refreshes()[1]);
+    assert.equal(doc.querySelector('.primary').disabled, true);
+    const next = groupPreview();
+    next.pendingToken = 'z'.repeat(43);
+    next.cards[0].draft.summaryMarkdown = 'Latest';
+    respond(window, newer, { ok: true, capturePreview: next });
+    await waitFor(() => !doc.querySelector('.primary').disabled);
+    respond(window, older, { ok: true, capturePreview: groupPreview() });
+    await new Promise(resolve => setTimeout(resolve, 15));
+    assert.equal(doc.activeElement, field);
+    assert.equal(field.value, 'Latest ');
+    assert.equal(doc.querySelector('#summary').value, 'Latest ');
+    assert.equal(messages.some(m => m.params?.name === 'save_capture'), false);
+    doc.querySelector('.primary').click();
+    const save = await waitFor(() => messages.find(m => m.params?.name === 'save_capture'));
+    assert.equal(save.params.arguments.pendingToken, next.pendingToken);
+    assert.equal(refreshes().length, 2);
+  } finally { dom.window.close(); }
+});
+
+test("invalid drafts never auto-submit, failed checks retry and an in-flight check cannot revive a cancelled preview", async () => {
+  const { dom, window, messages } = await widget(groupPreview(), true);
+  const doc = window.document;
+  const refreshes = () => messages.filter(m => m.params?.name === 'preview_capture');
+  try {
+    input(window, '#summary', '');
+    await waitFor(() => doc.querySelector('[role=status]').textContent.includes('Summary is required'));
+    assert.equal(refreshes().length, 0);
+    input(window, '#summary', 'Valid again');
+    const failed = await waitFor(() => refreshes()[0]);
+    respond(window, failed, { ok: false, error: { message: 'Temporary error' } });
+    await waitFor(() => doc.querySelector('[role=status] button'));
+    assert.equal(doc.querySelector('.primary').disabled, true);
+    assert.equal(doc.querySelector('#summary').value, 'Valid again');
+    doc.querySelector('[role=status] button').click();
+    const retry = await waitFor(() => refreshes()[1]);
+    assert.deepEqual(failed.params.arguments.cards, retry.params.arguments.cards);
+    assert.ok(retry.params.arguments.refresh.revision > failed.params.arguments.refresh.revision);
+    assert.equal(retry.params.arguments.refresh.originalToken, groupPreview().pendingToken);
+    doc.querySelector('.actions button').click();
+    const cancel = await waitFor(() => messages.find(m => m.params?.name === 'save_capture'));
+    assert.equal(cancel.params.arguments.action, 'cancel');
+    respond(window, cancel, { ok: true, cancelled: true });
+    respond(window, retry, { ok: true, capturePreview: groupPreview() });
+    await waitFor(() => doc.querySelector('[role=status]').textContent.includes('cancelled'));
+    assert.equal(doc.querySelector('.primary').disabled, true);
+    assert.equal(messages.filter(m => m.params?.name === 'save_capture').length, 1);
   } finally { dom.window.close(); }
 });

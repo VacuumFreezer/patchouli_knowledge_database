@@ -1,9 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import Markdown from "react-markdown";
-import rehypeKatex from "rehype-katex";
-import remarkMath from "remark-math";
-import "katex/dist/katex.min.css";
+import { sanitizeTitleToFilename } from "../core/filename.js";
+import { MarkdownField, RenderedMarkdown } from "./markdown-field.js";
 
 interface EvidenceDraft {
   claim: string;
@@ -58,8 +56,8 @@ interface ToolStructuredContent {
   cards?: { title: string; cardRef: string }[];
   ok?: boolean;
   preview?: PreviewPayload;
-  card?: { title: string; cardRef: string };
-  error?: { code?: string; message?: string };
+  card?: { title: string; cardRef: string; bodyMarkdown?: string };
+  error?: { code?: string; message?: string; details?: { savedCards?: unknown[] } };
 }
 
 interface JsonRpcResponse {
@@ -91,7 +89,14 @@ function request(method: string, params: unknown): Promise<unknown> {
   const id = nextRequestId++;
   window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
   return new Promise((resolve, reject) => {
-    pendingRequests.set(id, { resolve, reject });
+    const timeout = window.setTimeout(() => {
+      pendingRequests.delete(id);
+      reject(new Error("Host did not respond"));
+    }, 120_000);
+    pendingRequests.set(id, {
+      resolve: result => { clearTimeout(timeout); resolve(result); },
+      reject: error => { clearTimeout(timeout); reject(error); },
+    });
   });
 }
 
@@ -121,6 +126,7 @@ function validationErrors(draft: ReviewDraft): string[] {
     errors.push("Core cannot contain level-one or level-two headings; use ### or a lower heading level.");
   }
   if (hasStructuralHeading(draft.fyiMarkdown ?? "")) errors.push("FYI cannot contain level-one or level-two headings; use ### or lower.");
+  if (draft.connections.some(connection => !connection.reason.trim())) errors.push("Each connection needs a reason.");
   draft.evidence.forEach((item, index) => {
     if (!item.claim.trim() || !item.sourceReference.trim()) {
       errors.push(`Evidence item ${index + 1} needs both a claim and source reference.`);
@@ -163,217 +169,300 @@ function hasStructuralHeading(markdown: string): boolean {
   return false;
 }
 
-function MarkdownPreview({ label, markdown }: { label: string; markdown: string }): React.JSX.Element {
-  return (
-    <div className="markdown-preview" data-preview-for={label.toLowerCase()} aria-label={label + " rendered Markdown preview"}>
-      <p className="preview-label">Rendered preview</p>
-      <Markdown
-        remarkPlugins={[remarkMath]}
-        rehypePlugins={[rehypeKatex]}
-        components={{
-          span: ({ node: _node, className, children, ...props }) => className?.includes("katex-error")
-            ? <span className="math-error" role="alert">Formula needs correction. Choose Edit to fix it.</span>
-            : <span className={className} {...props}>{children}</span>,
-          img: ({ alt }) => <span className="image-placeholder">[Remote image omitted{alt ? ": " + alt : ""}]</span>,
-        }}
-      >
-        {markdown}
-      </Markdown>
-    </div>
-  );
+type ChangeDraft = <K extends keyof ReviewDraft>(key: K, value: ReviewDraft[K]) => void;
+
+interface Peer {
+  index: number;
+  other: GroupMember;
+  incoming: boolean;
+  link: GroupRelationship;
 }
 
-function MarkdownField({ id, label, value, rows, onChange }: {
-  id: string; label: string; value: string; rows: number; onChange: (value: string) => void;
-}): React.JSX.Element {
-  const [editing, setEditing] = useState(false);
-  const editor = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (editing) editor.current?.focus(); }, [editing]);
-  return <div className="markdown-field">
-    <div className="markdown-toolbar">
-      <label htmlFor={editing ? id : undefined}>{label}</label>
-      <button type="button" className="quiet" aria-label={`${editing ? "Read" : "Edit"} ${label}`} aria-pressed={editing}
-        onClick={() => setEditing(current => !current)}>{editing ? "Done · Read" : "Edit"}</button>
-    </div>
-    <textarea ref={editor} hidden={!editing} id={id} rows={rows} value={value}
-      aria-label={`${label} Markdown and LaTeX source`} onChange={event => onChange(event.target.value)} />
-    <div hidden={editing}><MarkdownPreview label={label} markdown={value || "_No content._"} /></div>
-    {editing ? <p className="hint">Edit Markdown and LaTeX, then choose Done to read the rendered result.</p> : null}
-  </div>;
-}
-
-function DraftFields({ draft, setField }: {
-  draft: ReviewDraft;
-  setField: <K extends keyof ReviewDraft>(key: K, value: ReviewDraft[K]) => void;
-}): React.JSX.Element {
-  const selectedConnectionCount = draft.connections.filter(connection => connection.selected).length;
+function VaultLink({ connection }: { connection: ConnectionDraft }) {
+  const [state, setState] = useState<{ loading?: boolean; markdown?: string; error?: string }>({});
+  const [open, setOpen] = useState(false);
+  const toggle = async () => {
+    setOpen(!open);
+    if (open || state.markdown || state.loading) return;
+    setState({ loading: true });
+    try {
+      const result = await request("tools/call", { name: "get_card", arguments: { cardRef: connection.cardRef } }) as { structuredContent?: ToolStructuredContent };
+      const output = result.structuredContent;
+      if (!output?.ok || !output.card?.bodyMarkdown) {
+        setState({ error: output?.error?.message ?? "This card could not be opened." });
+      } else setState({ markdown: output.card.bodyMarkdown });
+    } catch { setState({ error: "Could not load this card. Close and reopen to retry." }); }
+  };
   return <>
-        <section className="panel">
-          <label htmlFor="title">Title</label>
-          <input id="title" value={draft.title} onChange={(event) => setField("title", event.target.value)} />
-          <label htmlFor="categories">Categories <span className="hint">(comma separated)</span></label>
-          <input
-            id="categories"
-            value={draft.categories.join(", ")}
-            onChange={(event) => setField("categories", event.target.value.split(",").map((value) => value.trim()).filter(Boolean))}
-          />
-        </section>
-
-        <section className="panel">
-          <MarkdownField id="summary" label="Summary" value={draft.summaryMarkdown} rows={5} onChange={value => setField("summaryMarkdown", value)} />
-          <MarkdownField id="detail" label="Core" value={draft.detailMarkdown} rows={12} onChange={value => setField("detailMarkdown", value)} />
-          <MarkdownField id="fyi" label="FYI" value={draft.fyiMarkdown ?? ""} rows={6} onChange={value => setField("fyiMarkdown", value)} />
-        </section>
-
-        <fieldset className="panel">
-          <legend>Evidence</legend>
-          {draft.evidence.map((item, index) => (
-            <div className="repeat" key={`evidence-${index}`}>
-              <MarkdownField id={`claim-${index}`} label={`Paraphrased claim ${index + 1}`} value={item.claim} rows={3}
-                onChange={value => setField("evidence", draft.evidence.map((current, itemIndex) => itemIndex === index ? { ...current, claim: value } : current))} />
-              <label htmlFor={`reference-${index}`}>Source reference</label>
-              <input
-                id={`reference-${index}`}
-                value={item.sourceReference}
-                onChange={(event) => setField("evidence", draft.evidence.map((current, itemIndex) => itemIndex === index ? { ...current, sourceReference: event.target.value } : current))}
-              />
-              <button type="button" className="quiet" onClick={() => setField("evidence", draft.evidence.filter((_, itemIndex) => itemIndex !== index))}>Remove evidence</button>
-            </div>
-          ))}
-          <button type="button" className="quiet" onClick={() => setField("evidence", [...draft.evidence, { claim: "", sourceReference: "" }])}>Add evidence</button>
-        </fieldset>
-
-        <fieldset className="panel">
-          <legend>Sources</legend>
-          {draft.sources.map((source, index) => (
-            <div className="repeat three" key={`source-${index}`}>
-              <label htmlFor={`source-type-${index}`}>Type</label>
-              <input id={`source-type-${index}`} value={source.type} onChange={(event) => setField("sources", draft.sources.map((current, itemIndex) => itemIndex === index ? { ...current, type: event.target.value } : current))} />
-              <label htmlFor={`source-label-${index}`}>Label</label>
-              <input id={`source-label-${index}`} value={source.label} onChange={(event) => setField("sources", draft.sources.map((current, itemIndex) => itemIndex === index ? { ...current, label: event.target.value } : current))} />
-              <label htmlFor={`source-url-${index}`}>URL <span className="hint">(optional)</span></label>
-              <input id={`source-url-${index}`} inputMode="url" value={source.url ?? ""} onChange={(event) => setField("sources", draft.sources.map((current, itemIndex) => itemIndex === index ? { ...current, url: event.target.value } : current))} />
-              <button type="button" className="quiet" onClick={() => setField("sources", draft.sources.filter((_, itemIndex) => itemIndex !== index))}>Remove source</button>
-            </div>
-          ))}
-          <button type="button" className="quiet" onClick={() => setField("sources", [...draft.sources, { type: "", label: "" }])}>Add source</button>
-        </fieldset>
-
-        <fieldset className="panel">
-          <legend>Connections <span className="hint">({selectedConnectionCount} selected)</span></legend>
-          {draft.connections.length === 0 ? <p className="hint">No candidates were proposed.</p> : draft.connections.map((connection, index) => (
-            <label className="connection" key={connection.cardRef}>
-              <input
-                type="checkbox"
-                checked={connection.selected}
-                onChange={(event) => setField("connections", draft.connections.map((current, itemIndex) => itemIndex === index ? { ...current, selected: event.target.checked } : current))}
-              />
-              <span><strong>{connection.title}</strong><MarkdownPreview label="Connection reason" markdown={connection.reason} /></span>
-            </label>
-          ))}
-        </fieldset>
-
+    <button className="link" type="button" aria-expanded={open} onClick={toggle}>{connection.title}</button>
+    <small>Vault · {connection.cardRef}</small>
+    {open && <div className="vault-reader">
+      {state.markdown ? <RenderedMarkdown value={state.markdown} /> : state.error || "Loading…"}
+    </div>}
   </>;
 }
 
-function CaptureReview({ initial }: { initial: GroupPreview }): React.JSX.Element {
+function Connections({ draft, setField, peers, navigate, changePeer, included }: {
+  draft: ReviewDraft; setField: ChangeDraft; peers: Peer[]; included: boolean;
+  navigate?: (key: string) => void; changePeer?: (index: number, patch: Partial<GroupRelationship>) => void;
+}) {
+  const outbound = peers.filter(peer => !peer.incoming);
+  const inbound = peers.filter(peer => peer.incoming);
+  const count = (items: { selected: boolean }[]) => included ? items.filter(item => item.selected).length : 0;
+  const selected = count(draft.connections) + count(outbound.map(peer => peer.link));
+  function renderPeer({ index, link, other, incoming }: Peer) {
+    return <div key={index} className="connection">
+      <input type="checkbox" aria-label={incoming ? "Link from " + other.draft.title : "Link to " + other.draft.title}
+        disabled={!included || !other.selected} checked={link.selected}
+        onChange={event => changePeer?.(index, { selected: event.target.checked })} />
+      <div>
+        <button type="button" className="link" onClick={() => navigate?.(other.key)}>{other.draft.title}</button>
+        <small>{incoming ? "From" : "In this review"} · {other.destinationRef}{other.selected ? "" : " (omitted)"}</small>
+        <MarkdownField compact id={"peer-reason-" + index} label="Relationship reason" value={link.reason} rows={2}
+          onChange={reason => changePeer?.(index, { reason })} />
+      </div>
+    </div>;
+  }
+  const update = (index: number, patch: Partial<ConnectionDraft>) =>
+    setField("connections", draft.connections.map((item, i) => i === index ? { ...item, ...patch } : item));
+  return <section className="connections">
+    <h2>Connections <small>{selected} selected{inbound.length > 0 && " · " + count(inbound.map(peer => peer.link)) + " incoming"}</small></h2>
+    {draft.connections.map((connection, index) => (
+      <div className="connection" key={connection.cardRef}>
+        <input type="checkbox" aria-label={connection.title} disabled={!included}
+          checked={included && connection.selected} onChange={event => update(index, { selected: event.target.checked })} />
+        <div>
+          <VaultLink connection={connection} />
+          <MarkdownField compact id={"connection-" + index} label="Connection reason" value={connection.reason} rows={2}
+            onChange={reason => update(index, { reason })} />
+        </div>
+      </div>
+    ))}
+    {outbound.map(renderPeer)}
+    {!peers.length && !draft.connections.length && <em>None.</em>}
+    {inbound.length > 0 && <><h3>Backlinks in this review</h3>{inbound.map(renderPeer)}</>}
+  </section>;
+}
+
+function DraftFields({ draft, setField, destination, updating, expiresAt, properties, peers = [], included = true, navigate, changePeer }: {
+  draft: ReviewDraft; setField: ChangeDraft; destination?: string; updating: boolean; expiresAt: string;
+  properties?: React.ReactNode; peers?: Peer[]; included?: boolean;
+  navigate?: (key: string) => void; changePeer?: (index: number, patch: Partial<GroupRelationship>) => void;
+}) {
+  const title = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = title.current!;
+    const resize = () => { field.style.height = "auto"; field.style.height = field.scrollHeight + "px"; };
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [draft.title]);
+  return <article className="note">
+    <h1><textarea id="title" aria-label="Title" rows={1} placeholder="Untitled" value={draft.title}
+      ref={title}
+      onKeyDown={event => { if (!event.nativeEvent.isComposing && event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }}
+      onChange={event => setField("title", event.target.value.replace(/[\r\n]+/g, " "))} /></h1>
+    <div className="path" data-destination>{updating ? "Update" : "New"} · {destination}</div>
+    <MarkdownField id="summary" label="Summary" value={draft.summaryMarkdown} rows={4} onChange={value => setField("summaryMarkdown", value)} />
+    <MarkdownField id="detail" label="Core" value={draft.detailMarkdown} rows={12} onChange={value => setField("detailMarkdown", value)} />
+    <MarkdownField id="fyi" label="FYI" value={draft.fyiMarkdown ?? ""} rows={5} onChange={value => setField("fyiMarkdown", value)} />
+    <section>
+      <h2>Evidence</h2>
+      {draft.evidence.map((item, index) => (
+        <div className="evidence" key={index}>
+          <MarkdownField compact id={"claim-" + index} label={"Paraphrased claim " + (index + 1)} value={item.claim} rows={3}
+            onChange={claim => setField("evidence", draft.evidence.map((current, i) => i === index ? { ...current, claim } : current))} />
+          <div className="citation">
+            <input id={"reference-" + index} aria-label="Source reference" placeholder="Source reference" value={item.sourceReference}
+              onChange={event => setField("evidence", draft.evidence.map((current, i) => i === index ? { ...current, sourceReference: event.target.value } : current))} />
+            <button type="button" className="quiet" onClick={() => setField("evidence", draft.evidence.filter((_, i) => i !== index))}>Remove evidence</button>
+          </div>
+        </div>
+      ))}
+      <button type="button" className="quiet" onClick={() => setField("evidence", [...draft.evidence, { claim: "", sourceReference: "" }])}>Add evidence</button>
+    </section>
+    <Connections {...{ draft, setField, peers, included, navigate, changePeer }} />
+    <details>
+      <summary>Sources · {draft.sources.length}</summary>
+      {draft.sources.map((source, index) => (
+        <div className="repeat three" key={`source-${index}`}>
+          <label htmlFor={`source-type-${index}`}>Type</label>
+          <input id={`source-type-${index}`} value={source.type} onChange={(event) => setField("sources", draft.sources.map((current, itemIndex) => itemIndex === index ? { ...current, type: event.target.value } : current))} />
+          <label htmlFor={`source-label-${index}`}>Label</label>
+          <input id={`source-label-${index}`} value={source.label} onChange={(event) => setField("sources", draft.sources.map((current, itemIndex) => itemIndex === index ? { ...current, label: event.target.value } : current))} />
+          <label htmlFor={`source-url-${index}`}>URL <span className="hint">(optional)</span></label>
+          <input id={`source-url-${index}`} inputMode="url" value={source.url ?? ""} onChange={(event) => setField("sources", draft.sources.map((current, itemIndex) => itemIndex === index ? { ...current, url: event.target.value } : current))} />
+          <button type="button" className="quiet" onClick={() => setField("sources", draft.sources.filter((_, itemIndex) => itemIndex !== index))}>Remove source</button>
+        </div>
+      ))}
+      <button type="button" className="quiet" onClick={() => setField("sources", [...draft.sources, { type: "", label: "" }])}>Add source</button>
+    </details>
+    <details>
+      <summary>Properties</summary>
+      <label htmlFor="categories">Categories (comma separated)</label>
+      <input id="categories" defaultValue={draft.categories.join(", ")}
+        onChange={event => setField("categories", event.target.value.split(",").map(value => value.trim()).filter(Boolean))} />
+      {properties}
+      <small>Review expires {new Date(expiresAt).toLocaleString()}</small>
+    </details>
+  </article>;
+}
+
+function Pagination({ active, cards, navigate }: {
+  active: number; cards: GroupMember[]; navigate: (key: string) => void;
+}) {
+  return <nav className="card-pagination" aria-label="Card pagination">
+    <button type="button" aria-label="Previous card" disabled={!active} onClick={() => navigate(cards[active - 1]!.key)}>← Previous card</button>
+    <label className="card-jump">Card {active + 1} / {cards.length}
+      <select aria-label="Jump to card" value={cards[active]!.key} onChange={event => navigate(event.target.value)}>
+        {cards.map((card, index) => <option key={card.key} value={card.key}>
+          {index + 1}. {card.draft.title}{card.selected ? "" : " (omitted)"}
+        </option>)}
+      </select>
+    </label>
+    <button type="button" aria-label="Next card" disabled={active === cards.length - 1} onClick={() => navigate(cards[active + 1]!.key)}>Next card →</button>
+  </nav>;
+}
+
+function CaptureReview({ initial }: { initial: GroupPreview }) {
   const [preview, setPreview] = useState(initial);
   const [cards, setCards] = useState(initial.cards);
   const [relationships, setRelationships] = useState(initial.relationships);
   const [active, setActive] = useState(initial.cards[0]!.key);
-  const [dirty, setDirty] = useState(false);
-  const [status, setStatus] = useState<"reviewing" | "busy" | "saved" | "cancelled">("reviewing");
+  const [status, setStatus] = useState<"reviewing" | "busy" | "saved" | "cancelled" | "resume">("reviewing");
   const [feedback, setFeedback] = useState("");
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const activeIndex = Math.max(0, cards.findIndex(card => card.key === active));
+  const [sync, setSync] = useState<"ready" | "pending" | "invalid" | "failed">("ready");
+  const revision = useRef(0);
+  const body = useRef<HTMLDivElement>(null);
+  const activeIndex = cards.findIndex(card => card.key === active);
   const member = cards[activeIndex]!;
   const navigate = (key: string) => {
     setActive(key);
-    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    if (body.current) body.current.scrollTop = 0;
   };
-  const editCard = (key: string, update: Partial<GroupMember>) => {
-    setCards(current => current.map(card => card.key === key ? { ...card, ...update } : card));
-    setDirty(true);
-    setFeedback("Changes need a refreshed preview before saving.");
+  const changed = () => {
+    revision.current++;
+    setSync("pending");
+    setFeedback("");
   };
-  const refresh = async () => {
-    const errors = cards.flatMap(card => validationErrors(card.draft).map(error => `${card.draft.title}: ${error}`));
-    if (errors.length) { setFeedback(errors.join(" ")); return; }
-    setStatus("busy");
-    try {
-      const result = await request("tools/call", { name: "preview_capture", arguments: {
-        cards: cards.map(({ key, splitReason, selected, draft, destinationDirectory, cardRef, expectedRevision, checkpointRefs }) => ({ key, splitReason, selected, ...(destinationDirectory ? { destinationDirectory } : {}), draft: toCardDraft(draft), ...(cardRef ? { cardRef, expectedRevision } : {}), ...(checkpointRefs ? { checkpointRefs } : {}) })),
-        relationships,
-      } }) as { structuredContent?: ToolStructuredContent };
-      const output = result.structuredContent;
-      if (!output?.ok || !output.capturePreview) { setFeedback(output?.error?.message ?? "Preview could not be refreshed."); return; }
-      setPreview(output.capturePreview);
-      setCards(output.capturePreview.cards);
-      setRelationships(output.capturePreview.relationships);
-      setDirty(false);
-      setFeedback("Preview refreshed. Review the updated titles and connections, then save all selected cards.");
-    } catch { setFeedback("The host could not refresh this review. Your edits remain here."); }
-    finally { setStatus("reviewing"); }
+  const editCard = (key: string, patch: Partial<GroupMember>) => {
+    setCards(current => current.map(card => card.key === key ? { ...card, ...patch } : card));
+    changed();
   };
+  const include = (key: string, selected: boolean) => {
+    editCard(key, { selected });
+    if (!selected) setRelationships(current => current.map(link =>
+      link.fromKey === key || link.toKey === key ? { ...link, selected: false } : link));
+  };
+  const peers: Peer[] = [];
+  relationships.forEach((link, index) => {
+    if (link.fromKey !== active && link.toKey !== active) return;
+    const incoming = link.toKey === active;
+    const other = cards.find(card => card.key === (incoming ? link.fromKey : link.toKey));
+    if (other) peers.push({ other, incoming, link, index });
+  });
+
+  useEffect(() => {
+    if (sync !== "pending" || status !== "reviewing") return;
+    const edit = revision.current;
+    let disposed = false;
+    const stale = () => disposed || revision.current !== edit;
+    const timer = window.setTimeout(async () => {
+      const errors = cards.flatMap(card => validationErrors(card.draft).map(error => card.draft.title + " · " + error));
+      if (!cards.some(card => card.selected)) errors.push("Select at least one card.");
+      if (cards.some(card => !card.splitReason.trim())) errors.push("Add a reason for each card in Properties.");
+      if (relationships.some(link => !link.reason.trim())) errors.push("Each connection needs a reason.");
+      if (errors.length) { setSync("invalid"); setFeedback(errors[0]!); return; }
+      try {
+        const result = await request("tools/call", { name: "preview_capture", arguments: {
+          refresh: { originalToken: initial.pendingToken, revision: edit },
+          cards: cards.map(({ key, splitReason, selected, draft, destinationDirectory, cardRef, expectedRevision, checkpointRefs }) =>
+            ({ key, splitReason, selected, draft: toCardDraft(draft), destinationDirectory, cardRef, expectedRevision, checkpointRefs })),
+          relationships,
+        } }) as { structuredContent?: ToolStructuredContent };
+        if (stale()) return;
+        const output = result.structuredContent;
+        const next = output?.capturePreview;
+        if (!output?.ok || !next?.pendingToken || next.cards.length !== cards.length ||
+            cards.some((card, i) => card.key !== next.cards[i]?.key)) {
+          setSync("failed");
+          setFeedback(output?.error?.message ?? "Could not verify all cards. Your edits are still here.");
+          return;
+        }
+        // Never replace a focused editor with the server's trimmed text. Only
+        // resolved paths and the confirmation token need to change on refresh.
+        setPreview(next);
+        setCards(current => current.map((card, i) => ({ ...card, destinationRef: next.cards[i]!.destinationRef })));
+        setSync("ready");
+      } catch {
+        if (stale()) return;
+        setSync("failed");
+        setFeedback("Preview unavailable. Your edits are still here.");
+      }
+    }, 450);
+    return () => { disposed = true; window.clearTimeout(timer); };
+  }, [cards, relationships, sync, status]);
+
   const finish = async (action: "save" | "cancel") => {
-    if (action === "save" && dirty) return;
+    if (action === "save" && sync !== "ready") return;
+    revision.current++;
     setStatus("busy");
+    setFeedback(action === "save" ? "Saving…" : "Cancelling…");
     try {
-      const result = await request("tools/call", { name: "save_capture", arguments: { pendingToken: preview.pendingToken, action } }) as { structuredContent?: ToolStructuredContent };
+      const result = await request("tools/call", { name: "save_capture", arguments: { pendingToken: action === "cancel" ? initial.pendingToken : preview.pendingToken, action } }) as { structuredContent?: ToolStructuredContent };
       const output = result.structuredContent;
-      if (!output?.ok) { setStatus("reviewing"); setFeedback(output?.error?.message ?? "The group could not be saved. Retry the same review to resume safely."); return; }
+      if (!output?.ok) {
+        setStatus(status === "resume" || output?.error?.details?.savedCards?.length ? "resume" : "reviewing");
+        setFeedback(output?.error?.message ?? "Could not complete this review. Retry to resume safely.");
+        return;
+      }
       setStatus(action === "save" ? "saved" : "cancelled");
-      setFeedback(action === "save" ? `Saved ${output.cards?.length ?? 0} cards.` : "Capture cancelled. Nothing written; private drafts retained.");
-    } catch { setStatus("reviewing"); setFeedback("The host did not confirm completion. Retry this same review to avoid duplicates."); }
+      setFeedback(action === "save" ? "Saved " + output.cards?.length + " cards." : "Capture cancelled. Nothing written.");
+    } catch {
+      setStatus(action === "save" ? "resume" : "reviewing");
+      setFeedback("The host did not confirm completion. Retry this same review to avoid duplicates.");
+    }
   };
-  return <main className="shell capture-shell">
-    <header><p className="eyebrow">Patchouli · Connected concepts</p><h1>Review this knowledge capture</h1>
-      <p>{cards.filter(card => card.selected).length} cards selected. Review each concept and its connections, then save the group once.</p></header>
-    <nav className="card-pagination" aria-label="Card pagination">
-      <button type="button" disabled={activeIndex === 0 || status === "busy"} onClick={() => navigate(cards[activeIndex - 1]!.key)}>← Previous card</button>
-      <label className="card-jump">Card {activeIndex + 1} / {cards.length}
-        <select aria-label="Jump to card" value={member.key} disabled={status === "busy"} onChange={event => navigate(event.target.value)}>
-          {cards.map((card, index) => <option key={card.key} value={card.key}>{index + 1}. {card.draft.title}{card.selected ? "" : " (omitted)"}</option>)}
-        </select>
-      </label>
-      <button type="button" disabled={activeIndex === cards.length - 1 || status === "busy"} onClick={() => navigate(cards[activeIndex + 1]!.key)}>Next card →</button>
-    </nav>
-    <div className="capture-body" ref={bodyRef} role="region" aria-label="Card content" tabIndex={0}>
-    <p className="hint" data-destination>{member.cardRef ? "Update" : "New"}: {member.destinationRef}</p>
-    <fieldset disabled={status !== "reviewing"}><legend>{member.draft.title}</legend>
-      <label htmlFor="boundary">Why this is a separate concept</label><input id="boundary" value={member.splitReason} onChange={event => editCard(member.key, { splitReason: event.target.value })} />
-      <DraftFields key={member.key} draft={member.draft} setField={(key, value) => editCard(member.key, { draft: { ...member.draft, [key]: value } })} />
-    </fieldset>
-    <details className="capture-options"><summary>Choose cards and connections</summary>
-    <fieldset disabled={status !== "reviewing"} className="panel"><legend>Concepts</legend>
-      {cards.map(card => <div key={card.key} className="concept-row">
-        <label><input type="checkbox" aria-label={`Include ${card.draft.title}`} checked={card.selected} onChange={event => {
-          editCard(card.key, { selected: event.target.checked });
-          if (!event.target.checked) setRelationships(current => current.map(link => link.fromKey === card.key || link.toKey === card.key ? { ...link, selected: false } : link));
-        }} /> Include</label>
-        <button type="button" aria-pressed={active === card.key} onClick={() => navigate(card.key)}>{card.draft.title}</button>
-        <p>{card.splitReason}</p><small>{card.cardRef ? "Update" : "New"}: {card.destinationRef}</small>
-      </div>)}
-    </fieldset>
-    <fieldset className="panel" disabled={status !== "reviewing"}><legend>Connections between these concepts</legend>
-      {relationships.length === 0 ? <p>No supported peer relationship was proposed.</p> : relationships.map((link, index) => {
-        const from = cards.find(card => card.key === link.fromKey)!;
-        const to = cards.find(card => card.key === link.toKey)!;
-        return <div key={`${link.fromKey}:${link.toKey}`} className="repeat">
-          <label><input type="checkbox" checked={link.selected} disabled={!from.selected || !to.selected} onChange={event => { setRelationships(current => current.map((item, i) => i === index ? { ...item, selected: event.target.checked } : item)); setDirty(true); }} />{from.draft.title} → {to.draft.title}</label>
-          <MarkdownField id={`peer-reason-${index}`} label="Relationship reason" value={link.reason} rows={3}
-            onChange={value => { setRelationships(current => current.map((item, i) => i === index ? { ...item, reason: value } : item)); setDirty(true); }} />
-          <small>Peer target: {to.destinationRef}{dirty ? " (refresh to resolve edits)" : ""}</small>
-        </div>;
-      })}
-    </fieldset>
-    </details>
+  const selected = cards.filter(card => card.selected).length;
+  const editable = status === "reviewing";
+  return <main className="shell">
+    <Pagination active={activeIndex} cards={cards} navigate={navigate} />
+    <div className="capture-body" ref={body} role="region" aria-label="Card content" tabIndex={0}>
+      <fieldset disabled={!editable}>
+        <DraftFields key={member.key} draft={member.draft} destination={member.destinationRef} updating={!!member.cardRef}
+          expiresAt={preview.expiresAt} peers={peers} included={member.selected} navigate={navigate}
+          changePeer={(index, patch) => {
+            setRelationships(current => current.map((link, i) => i === index ? { ...link, ...patch } : link));
+            changed();
+          }}
+          setField={(key, value) => editCard(member.key, { draft: { ...member.draft, [key]: value } })}
+          properties={<>
+            <label htmlFor="boundary">Why this is a separate concept</label>
+            <input id="boundary" value={member.splitReason} onChange={event => editCard(member.key, { splitReason: event.target.value })} />
+          </>} />
+        <details className="inventory"><summary>Cards in this review · {selected} of {cards.length} selected</summary>
+          {cards.map(card => <div key={card.key} className="concept-row">
+            <input type="checkbox" aria-label={"Include " + card.draft.title} checked={card.selected}
+              onChange={event => include(card.key, event.target.checked)} />
+            <div><button type="button" className="link" onClick={() => navigate(card.key)}>{card.draft.title}</button>
+              <small>{card.destinationRef}</small></div>
+          </div>)}
+        </details>
+      </fieldset>
     </div>
-    <div className="actions">
-      <button type="button" disabled={status !== "reviewing"} onClick={() => void finish("cancel")}>Cancel capture</button>
-      <button type="button" disabled={!dirty || status !== "reviewing"} onClick={() => void refresh()}>Refresh preview</button>
-      <button type="button" className="primary" disabled={dirty || status !== "reviewing"} onClick={() => void finish("save")}>Save all selected cards</button>
-    </div><p role="status" aria-live="polite">{feedback}</p>
+    <footer>
+      <div role="status" aria-live="polite">
+        {feedback || (sync === "pending" ? "Checking edits…" : "")}
+        {sync === "failed" && editable && <button type="button" onClick={changed}>Retry</button>}
+      </div>
+      <div className="actions">
+        <label><input type="checkbox" checked={member.selected} disabled={!editable}
+          onChange={event => include(active, event.target.checked)} /> Include card</label>
+        <button type="button" disabled={!editable} onClick={() => void finish("cancel")}>Cancel capture</button>
+        <button type="button" className="primary" disabled={sync !== "ready" || (!editable && status !== "resume")}
+          onClick={() => void finish("save")}>{status === "resume" ? "Retry save" : "Save all selected cards"}</button>
+      </div>
+    </footer>
   </main>;
 }
 
@@ -439,6 +528,7 @@ function ReviewApp(): React.JSX.Element {
   }
 
   const setField = <Key extends keyof ReviewDraft>(key: Key, value: ReviewDraft[Key]) => {
+    setFeedback("");
     setDraft((current) => current ? { ...current, [key]: value } : current);
   };
 
@@ -481,31 +571,31 @@ function ReviewApp(): React.JSX.Element {
     }).catch(() => undefined);
   };
 
-  return (
-    <main className="shell">
-      <header>
-        <p className="eyebrow">Patchouli · Review before {isUpdate ? "updating" : "saving"}</p>
-        <h1>{isUpdate ? "Refine this knowledge card" : "Shape this knowledge card"}</h1>
-        <p className="lede">Nothing is written until you choose {isUpdate ? "Update" : "Save"}. The token expires {new Date(preview.expiresAt).toLocaleString()}.</p>
-        {isUpdate && preview.target ? <p className="hint">Updating {preview.target.cardRef} from the exact revision shown to Patchouli.</p> : null}
-        {(isUpdate ? preview.destination?.collision : preview.collision?.exists) ? (
-          <p className="warning" role="alert">
-            {(isUpdate ? preview.destination?.cardRef : preview.collision?.cardRef)} already exists. Change the title before {isUpdate ? "updating" : "saving"}; Patchouli will safely recheck the final filename.
-          </p>
-        ) : null}
-      </header>
-
-      <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <DraftFields draft={draft} setField={setField} />
-
-        <div className="actions">
-          <button type="button" className="secondary" onClick={cancel} disabled={status !== "reviewing"}>Cancel</button>
-          <button type="submit" className="primary" disabled={status !== "reviewing"}>{status === "saving" ? (isUpdate ? "Updating…" : "Saving…") : (isUpdate ? "Update card" : "Save card")}</button>
-        </div>
-        <p className={status === "saved" ? "feedback success" : "feedback"} role="status" aria-live="polite">{feedback}</p>
-      </form>
-    </main>
-  );
+  const original = preview.destination?.cardRef ?? preview.collision?.cardRef;
+  let destination = original;
+  if (original && draft.title !== preview.draft.title) {
+    try { destination = original.slice(0, original.lastIndexOf("/") + 1) + sanitizeTitleToFilename(draft.title); }
+    catch { destination = "Choose a valid title"; }
+  }
+  const collision = destination === original && (isUpdate ? preview.destination?.collision : preview.collision?.exists);
+  return <form className="shell" onSubmit={event => { event.preventDefault(); void save(); }}
+    onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
+    <div key={preview.pendingToken} className="capture-body" role="region" aria-label="Card content">
+      {collision && <p className="warning" role="alert">{original} already exists. Change the title before saving.</p>}
+      <fieldset disabled={status !== "reviewing"}>
+        <DraftFields key={preview.pendingToken} draft={draft} setField={setField} updating={isUpdate}
+          destination={destination} expiresAt={preview.expiresAt}
+          properties={preview.target && <small>Original · {preview.target.cardRef}</small>} />
+      </fieldset>
+    </div>
+    <footer>
+      <div role="status" aria-live="polite">{feedback}</div>
+      <div className="actions">
+        <button type="button" onClick={cancel} disabled={status !== "reviewing"}>Cancel</button>
+        <button type="submit" className="primary" disabled={status !== "reviewing"}>{status === "saving" ? (isUpdate ? "Updating…" : "Saving…") : (isUpdate ? "Update card" : "Save card")}</button>
+      </div>
+    </footer>
+  </form>;
 }
 
 const root = document.getElementById("root");

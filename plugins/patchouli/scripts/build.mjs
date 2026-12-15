@@ -37,7 +37,8 @@ const reviewScript = reviewApp.outputFiles.find((file) => file.path.endsWith(".j
 if (!reviewScript) throw new Error("Review app JavaScript bundle was not produced.");
 const bundledReviewStyles = reviewApp.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
 const customReviewStyles = await readFile(path.join(pluginRoot, "src", "ui", "review-app.css"), "utf8");
-const reviewStyles = bundledReviewStyles + "\n" + customReviewStyles;
+const badge = await readFile(path.join(pluginRoot, "assets/patchouli-launch.png"), "base64");
+const reviewStyles = bundledReviewStyles + "\n" + customReviewStyles.replace("patchouli-launch.png", "data:image/png;base64," + badge);
 const reviewHtml = [
   "<!doctype html>",
   '<html lang="en">',

@@ -122,9 +122,11 @@ On Windows, use a local path such as `C:\Users\me\ExampleVault`. Patchouli also 
 4. **Confirm the save.** Say “save all” after reviewing, or use the save button in the review interface.
 5. **Open Obsidian.** Read your cards and follow their links to revisit related concepts.
 
-Multi-card reviews have Previous/Next buttons, a page count and a direct card selector. The card body scrolls independently, and edits survive paging. Markdown and formulas display in reading mode; choose Edit to reveal Markdown/LaTeX source and Done to render it again. Cards targeting different folders within the same vault share one review; each page shows its destination. A group supports up to 64 cards, with explicit numbered groups for larger captures. When the review UI is displayed, Patchouli does not repeat its contents in chat.
+The preview puts **Summary** and **Core** directly below the title and destination. Click a paragraph or formula to edit it in place. Move focus away to restore formatting. The pencil opens the whole section in Markdown. Sources and Properties start collapsed.
 
-Previewing does not write to the vault. If the review interface is unavailable, you can review and confirm in the conversation instead.
+Use Previous, Next or the page counter to move between cards. **Connections** shows both existing notes and cards in this review. Click a title to read an existing note or jump to a peer. Incoming links appear separately. Edits survive paging across folders in the same vault. Groups hold up to 64 cards, with numbered groups for larger captures.
+
+Edited groups are checked automatically. After editing in the preview, use **Save all selected cards** when the check completes. Patchouli only writes the reviewed selection after confirmation. The chat shows a full text preview only when the interactive review is unavailable.
 
 ### One conversation can produce several cards
 
