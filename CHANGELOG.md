@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2026-12-21 — Patchouli Lite
+
+- Add a standalone skill for chat review, vault search and file-based card updates without an MCP server.
+- Share the full plugin's Markdown format, dated folders and wikilinks. Include copyable output for hosts without vault access.
+- Check the Lite example against the full plugin's parser, search and update logic.
+
+## 2026-12-21 — Patchouli v2.0.0 open-source release
 
 - License Patchouli under MIT and include notices for bundled dependencies.
 - Install prebuilt runtime files from a ZIP or checkout with Node.js and the Codex CLI.

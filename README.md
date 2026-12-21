@@ -4,13 +4,36 @@
 
 **Turn what you learn in conversation into knowledge worth revisiting.**
 
-Patchouli is a **Codex plugin for macOS and Windows**. It reads your conversation with ChatGPT / Codex in the current session, distills concepts and key points, preserves useful questions and clarifications, and saves reviewed knowledge cards to a local Obsidian vault.
+Patchouli turns a learning conversation into linked Markdown cards. Review the explanation, your questions and the proposed connections before saving to an Obsidian vault.
 
-Use it when a discussion has helped you begin to understand a subject and you want to keep that understanding, reasoning, and remaining questions somewhere you can review, search, and connect to what you already know.
+| Choose an edition | Review and storage | Best fit |
+| --- | --- | --- |
+| [Patchouli Lite](#patchouli-lite) | Chat preview and your agent's file tools | A portable skill with no MCP server. You can also copy the Markdown by hand. |
+| [Full Codex plugin](#-installation-and-updates) | Interactive editor, local MCP server and optional checkpoints | Native macOS or Windows, especially for long sessions and concurrent edits |
 
-> Discuss and understand → Distill concepts → Review cards and connections → Confirm and save → Revisit in Obsidian
+## Patchouli Lite
 
-**Native macOS / Windows · Local Markdown · Multiple concepts per session · Linked knowledge · Long-conversation checkpoints**
+Install [the standalone skill](skills/patchouli-lite/SKILL.md) from GitHub using the [Skills.sh CLI](https://skills.sh/docs/cli). Run this in the project where you want to use it. The installer needs `npx` and Git.
+
+```sh
+npx skills add VacuumFreezer/patchouli_knowledge_database --skill patchouli-lite -a codex
+```
+
+For Claude Code replace `-a codex` with `-a claude-code`. Omit the agent flag to choose a supported agent, or add `-g` for a user-wide installation. Lite itself ships only instructions, examples, UI metadata and the license. It uses the agent's existing permissions. No vault data is needed to install it.
+
+Start a new session in the project and try these requests in Codex.
+
+```text
+$patchouli-lite Turn this discussion into linked cards. Show Markdown only.
+$patchouli-lite Review these cards for my Obsidian vault in ./Vault under Notes.
+$patchouli-lite Search ./Vault/Notes for UTF-8 and cite the notes you read.
+```
+
+Replace the example path with a vault you want the agent to access. After reviewing the drafts, say “save all” or choose specific cards. A host with read-only access can search and draft. Without file access, paste the relevant notes or copy the Markdown yourself. Lite checks for conflicts using the host's file tools. It has no background capture, shared plugin configuration or interactive widget.
+
+Both editions use the same v2 Markdown. To switch to Full, configure the **same vault and base folder**. Existing cards stay in place. If both are installed, invoke `$patchouli-lite` or `$patchouli` explicitly. Use `npx skills remove patchouli-lite -a codex` to remove the project skill, adding `-g` for a global install. Your notes remain in the vault.
+
+The rest of this guide covers the full Codex plugin.
 
 ## 📦 Installation and updates
 

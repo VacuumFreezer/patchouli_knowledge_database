@@ -4,13 +4,36 @@
 
 **把对话中逐渐理解的知识，整理成值得反复阅读的卡片。**
 
-Patchouli 是面向 **macOS 和 Windows 的 Codex 插件**。它读取当前 session 中你与 ChatGPT / Codex 的对话，总结概念、提炼关键点，保留有价值的问题与澄清，并将经过你确认的知识卡片存入本地 Obsidian 知识库。
+Patchouli 将学习对话整理成互相关联的 Markdown 卡片。你可以先审阅概念、自己的疑问与卡片之间的联系，再决定哪些内容写入 Obsidian 知识库。
 
-它适合这样的时刻：你已经通过讨论消化了一部分知识，希望留下自己的理解、推理和疑问，方便以后复习、检索，并与已有知识建立联系。
+| 选择版本 | 预览与保存 | 适用场景 |
+| --- | --- | --- |
+| [Patchouli Lite 独立版](#patchouli-lite) | 对话预览，使用 Agent 已有的文件工具 | 无需 MCP 服务，也可以只生成 Markdown，手动复制 |
+| [Codex 完整版](#-安装与更新) | 交互式编辑器、本地 MCP 服务和可选的自动检查点 | 原生 macOS 和 Windows，适合长对话和需要写入冲突检测的场景 |
 
-> 讨论与理解 → 提炼概念 → 预览卡片和连接 → 确认保存 → 在 Obsidian 中复习
+## Patchouli Lite
 
-**原生 macOS / Windows · 本地 Markdown · 多概念拆卡 · 关联检索 · 长对话 checkpoint**
+使用 [Skills.sh CLI](https://skills.sh/docs/cli) 从 GitHub 安装[独立 Skill](skills/patchouli-lite/SKILL.md)。准备好 `npx` 和 Git，在要使用它的项目目录中运行以下命令。
+
+```sh
+npx skills add VacuumFreezer/patchouli_knowledge_database --skill patchouli-lite -a codex
+```
+
+Claude Code 用户把 `-a codex` 换成 `-a claude-code`。也可以省略 Agent 参数自行选择，或加 `-g` 安装到用户范围。Lite 仅包含指令、示例、界面信息和许可证，使用 Agent 已有的权限，安装时无需提供知识库内容。
+
+在项目中新建 Codex 会话，试试下面这些请求。
+
+```text
+$patchouli-lite 把本次讨论整理成互相关联的卡片，只展示 Markdown。
+$patchouli-lite 我的 Obsidian 知识库是 ./Vault，基础目录是 Notes。给我看保存前的预览。
+$patchouli-lite 在 ./Vault/Notes 里查找 UTF-8 的笔记，回答时附上引用。
+```
+
+把示例路径换成你允许 Agent 访问的目录。看过预览后，可以回复“都保存”，也可以只选部分卡片。有只读权限时可以检索和起草。没有文件权限时，可以粘贴笔记并手动复制生成的 Markdown。Lite 依靠宿主工具检查文件冲突，不会后台采集对话、读取完整版配置或启动交互式编辑器。
+
+两版使用同一套 v2 Markdown 格式。升级到完整版时，指定**同一知识库和基础目录**即可继续使用已有卡片。两版同时安装时，用 `$patchouli-lite` 或 `$patchouli` 明确选择。运行 `npx skills remove patchouli-lite -a codex` 可移除项目中的独立版，全局安装则加 `-g`。卸载会保留笔记。
+
+下文介绍 Codex 完整版。
 
 ## 📦 安装与更新
 

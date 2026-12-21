@@ -1,0 +1,4 @@
+interface:
+  display_name: "Patchouli Lite"
+  short_description: "Review linked Obsidian cards without an MCP server"
+  default_prompt: "Use $patchouli-lite to turn this conversation into linked Obsidian cards for review before saving."

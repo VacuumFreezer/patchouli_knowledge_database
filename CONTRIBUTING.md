@@ -1,6 +1,8 @@
 # Contributing to Patchouli
 
-Use native macOS or Windows, Node.js 24 and the pnpm version in `package.json`. The [installation guide](README.md#-installation-and-updates) covers normal plugin use.
+For Lite, edit only the portable files under `skills/patchouli-lite/`. Keep its references relative and include no required plugin tools. Test discovery from the repository root with `npx skills add . --list`. In a disposable project, install the absolute path of your checkout with `--skill patchouli-lite -a codex --copy` and check that the installed copy can be used on its own. Use a synthetic vault to exercise chat-only preview, confirmed saves, cited inquiry, cancellation and a conflicting edit. The plugin test suite also exercises the sample card against the full runtime.
+
+For full plugin development use native macOS or Windows, Node.js 24 and the pnpm version in `package.json`. The [installation guide](README.md#-installation-and-updates) covers normal plugin use.
 
 ## Test a change
 
