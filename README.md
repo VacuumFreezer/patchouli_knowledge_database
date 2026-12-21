@@ -13,6 +13,8 @@ Patchouli turns a learning conversation into linked Markdown cards. Review the e
 
 ## Patchouli Lite
 
+[View on Skills.sh](https://www.skills.sh/vacuumfreezer/patchouli_knowledge_database/patchouli-lite) · [Full plugin release](https://github.com/VacuumFreezer/patchouli_knowledge_database/releases/latest)
+
 Install [the standalone skill](skills/patchouli-lite/SKILL.md) from GitHub using the [Skills.sh CLI](https://skills.sh/docs/cli). Run this in the project where you want to use it. The installer needs `npx` and Git.
 
 ```sh

@@ -13,6 +13,8 @@ Patchouli 将学习对话整理成互相关联的 Markdown 卡片。你可以先
 
 ## Patchouli Lite
 
+[在 Skills.sh 查看独立版](https://www.skills.sh/vacuumfreezer/patchouli_knowledge_database/patchouli-lite) · [下载完整版插件](https://github.com/VacuumFreezer/patchouli_knowledge_database/releases/latest)
+
 使用 [Skills.sh CLI](https://skills.sh/docs/cli) 从 GitHub 安装[独立 Skill](skills/patchouli-lite/SKILL.md)。准备好 `npx` 和 Git，在要使用它的项目目录中运行以下命令。
 
 ```sh
