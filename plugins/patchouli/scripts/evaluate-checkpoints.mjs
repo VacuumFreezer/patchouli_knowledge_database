@@ -9,7 +9,7 @@ const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const plugin = process.env.PATCHOULI_SMOKE_PLUGIN_ROOT || source;
 const root = process.env.PATCHOULI_EVAL_ROOT || '/tmp/patchouli-v2-checkpoint-eval';
 await mkdir(root, { recursive: true });
-const cases = JSON.parse(await readFile(path.join(source, '../../validation/v2/model-cases.json'), 'utf8'));
+const cases = JSON.parse(await readFile(process.env.PATCHOULI_EVAL_CASES || path.join(source, 'tests/fixtures/model-cases.json'), 'utf8'));
 const scenario = cases.find(item => item.id === (process.argv[2] || 'nlp-unicode'));
 const sessionId = `v2-checkpoint-${Date.now()}`;
 const store = new CheckpointStore({ root: path.join(root, 'checkpoints') });

@@ -5,8 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const plugin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const repository = path.resolve(plugin, '../..');
-const cases = JSON.parse(await readFile(process.env.PATCHOULI_EVAL_CASES || path.join(repository, 'validation/v2/model-cases.json'), 'utf8'));
+const cases = JSON.parse(await readFile(process.env.PATCHOULI_EVAL_CASES || path.join(plugin, 'tests/fixtures/model-cases.json'), 'utf8'));
 const selected = process.argv[2];
 const outputRoot = process.env.PATCHOULI_EVAL_ROOT || '/tmp/patchouli-v2-evals';
 const codex = process.env.CODEX_CLI_PATH || 'codex';

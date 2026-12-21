@@ -2,6 +2,7 @@
   "name": "patchouli-workspace",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@11.19.0",
   "scripts": {
     "build": "pnpm --filter @patchouli/plugin build",
@@ -13,6 +14,8 @@
     "inspect:mcp": "pnpm --filter @patchouli/plugin smoke:mcp",
     "inspect:hook": "pnpm --filter @patchouli/plugin smoke:hook",
     "sync:install": "node scripts/sync-install.mjs",
-    "install:local": "node scripts/sync-install.mjs --no-pull"
+    "install:local": "node install.mjs",
+    "check:public": "node scripts/check-public-files.mjs",
+    "package:zip": "node scripts/release.mjs"
   }
 }

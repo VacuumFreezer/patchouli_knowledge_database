@@ -1,111 +1,57 @@
 # Changelog
 
+## Unreleased
+
+- License Patchouli under MIT and include notices for bundled dependencies.
+- Install prebuilt runtime files from a ZIP or checkout with Node.js and the Codex CLI.
+- Use an original bookmark badge for the public release. Preserve custom Obsidian styles.
+- Keep local validation records out of source distributions.
+
 ### 2026-12-15 — Review cards as notes
+
+- Put Summary and Core first. Edit Markdown blocks and formulas in place, with sources and properties folded below the note.
+- Check edited groups automatically, keep confirmation explicit and reject superseded reviews.
+- Show existing and same-group links together. Open an existing card read-only or follow a peer link and its backlink.
 
 ### 2026-12-15 — Edit formulas in place
 
+- Click an inline or display formula to edit its LaTeX. Moving focus away renders it again and keeps changes in the draft. Other formulas and surrounding text stay rendered.
+- Use **Markdown** for full-field edits. Both editors close automatically on blur.
+
 ### 2026-10-26 — Readable formulas and cross-directory review
+
+- Default Markdown fields to rendered reading mode; explicit Edit/Done toggles expose source only when needed and retain exact LaTeX through save.
+- Add per-member vault-relative `destinationDirectory` for new cards, without changing global configuration. Keep updates in place and all members in one review; support up to 64 members without an eight-card truncation.
 
 ### 2026-10-23 — Paged previews and fewer fragmented cards
 
+- Add Previous/Next controls, page count, direct jump and a bounded scrolling body to group review; preserve edits, selections and refresh-before-save behavior across pages.
+- Use the review UI as the sole preview when displayed; keep full conversational review for unavailable UI hosts. Align skill, server/tool instructions and widget description.
+- Consolidate small branches and brief clarifications; retain substantive prerequisite/domain/technical boundaries, standalone concepts and sustained clarification. Apply the same guidance to compact drafts.
+
 ### 2026-10-16 — Chinese card polishing
 
-### 2026-09-16 — Cross-platform sync/install command
+- Bundle the user-supplied Codex adaptation of `humanizer-zh`, with its MIT license, references, fixtures and structure checker, for macOS and Windows.
+- Apply it to Chinese card prose after drafting/merging and connection selection, before preview, including checkpoint-derived cards and revised previews. Preserve meaning, technical content and protected fields; never rewrite a confirmed payload.
 
-### 2026-09-16 — Restore Mac MCP startup after Windows artifact installation
+### 2026-09-16 — Cross-platform installation
 
-### 2026-09-13 — Date/topic filing
+- Select the native macOS or Windows MCP launcher on the target machine.
+- Support fast-forward updates from a clean Git checkout.
 
-### 2026-09-13 — Install and accept v2 on native Windows (Stage 15)
+### 2026-09-13 — Date and topic folders
 
-### 2026-09-10 — Small conversation and card icons
+- File new cards under a local date or an explicitly chosen topic and date.
+- Preserve existing locations on update and search across date folders.
 
-### 2026-09-10 — Custom launch indicator
+### 2026-09-09 — Connected capture in v2
 
-### 2026-09-09 — Card visual hierarchy (Stage 14)
+- Review multiple concepts, edit Core and FYI, and select links between new and existing cards.
+- Check for conflicting edits and retry partial saves without duplicating successful writes.
+- Style cards in Obsidian with a scoped CSS snippet. Preserve custom styles.
+- Retain unsaved checkpoint drafts when automatic capture stops.
 
-### 2026-09-09 — Install and verify v2 (Stage 13)
+### August–September 2026 — Initial release
 
-### 2026-09-09 — 2.0.0 concept-aware capture (Stage 12)
-
-### 2026-09-09 — V2 connected capture (Stage 11)
-
-### 2026-09-09 — V2 card structure (Stage 10)
-
-### 2026-09-09 — Honor an explicitly selected card folder
-
-### 2026-09-09 — Accept and install the Mac build
-
-### 2026-09-09 — Resolve task identity from the Mac host’s MCP requests
-
-### 2026-09-09 — Verify Mac behavior and complete fallback reviews
-
-### 2026-09-09 — Build native Mac runtime and storage support
-
-### 2026-09-09 — Label the second Hook Discard draft
-
-### 2026-09-09 — Package the retention fix
-
-### 2026-09-09 — Retain drafts across session termination
-
-### 2026-09-08 — Exercise the real compaction hook safely
-
-### 2026-09-08 — Enforce the launch indicator
-
-### 2026-09-08 — Validate and package Stage 7
-
-### 2026-09-08 — Teach the Patchouli agent to launch and evolve cards
-
-### 2026-09-08 — Connect pre-compaction capture to reviewed updates
-
-### 2026-09-08 — Add task checkpoints and safe card updates
-
-### 2026-09-08 — Define compaction-safe updates
-
-### 2026-09-08 — Document personal installation and Windows constraints
-
-### 2026-09-08 — Make MCP error schemas portable
-
-### 2026-09-06 — Implement the Patchouli agent workflow
-
-### 2026-09-04 — Keep Markdown review local
-
-### 2026-09-04 — Complete the Summary and Detail review path
-
-### 2026-09-04 — Protect the revised card structure
-
-### 2026-09-04 — Update the reviewed MCP card shape
-
-### 2026-09-04 — Carry Summary and Detail into card rendering
-
-### 2026-09-04 — Revise the card content contract
-
-### 2026-09-04 — Implement reviewed MCP capture
-
-### 2026-08-29 — Cover the configuration lifecycle
-
-### 2026-08-29 — Align the MCP smoke label with Stage 3
-
-### 2026-08-29 — Reject invalid existing card-directory targets
-
-### 2026-08-29 — Refine filename and search expectations
-
-### 2026-08-29 — Bridge bundled YAML to the ESM runtime
-
-### 2026-08-29 — Verify the Stage 3 safety contracts
-
-### 2026-08-29 — Implement the local vault and card engine
-
-### 2026-08-27 — Document the runnable Stage 2 scaffold
-
-### 2026-08-27 — Keep the distributable server bundle
-
-### 2026-08-27 — Advertise an empty Stage 2 tool catalog
-
-### 2026-08-27 — Make development commands runtime-independent
-
-### 2026-08-27 — Scaffold the local plugin runtime
-
-### 2026-08-27 — Simplify the card and expand stage tracking
-
-### 2026-08-26 — Establish Stage 1 governance and contracts
+- Add local vault configuration, Markdown cards, lexical search, preview and confirmed writes.
+- Bundle the review interface, math rendering, MCP server and optional pre-compaction hooks.

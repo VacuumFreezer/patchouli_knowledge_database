@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { mcpConfiguration } from "../plugins/patchouli/scripts/runtime-config.mjs";
 
 const workspaceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const marketplacePath = path.join(workspaceRoot, ".agents", "plugins", "marketplace.json");
+const marketplacePath = path.join(workspaceRoot, "scripts", "marketplace.json");
 const pluginRoot = path.join(workspaceRoot, "plugins", "patchouli");
 const manifestPath = path.join(pluginRoot, ".codex-plugin", "plugin.json");
 const hooksPath = path.join(pluginRoot, "hooks", "hooks.json");
@@ -44,7 +44,15 @@ check(manifest.name === "patchouli", "manifest name must be patchouli");
 check(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.version ?? ""), "manifest version must be strict semver");
 check(typeof manifest.description === "string" && manifest.description.length > 0, "manifest description is required");
 check(manifest.author?.name === "Patchouli Project", "manifest author must be Patchouli Project");
-check(manifest.license === "UNLICENSED", "manifest license must be UNLICENSED");
+check(manifest.license === "MIT", "manifest license must be MIT");
+for (const directory of [workspaceRoot, pluginRoot]) {
+  const pkg = await readJson(path.join(directory, "package.json"));
+  check(pkg.license === "MIT", "package license must be MIT");
+  if (directory === pluginRoot) check(pkg.version === manifest.version, "plugin versions must match");
+}
+const license = await readFile(path.join(workspaceRoot, "LICENSE"), "utf8");
+check(license.startsWith("MIT License") && license === await readFile(path.join(pluginRoot, "LICENSE"), "utf8"), "include matching MIT licenses");
+check(await exists("THIRD_PARTY_NOTICES.txt"), "include third-party notices with the runtime");
 check(manifest.interface?.displayName === "Patchouli", "interface displayName must be Patchouli");
 check(manifest.interface?.category === "Productivity", "interface category must be Productivity");
 check(manifest.skills === "./skills/", "manifest skills path must be ./skills/");
@@ -71,7 +79,7 @@ for (const field of ["skills", "mcpServers"]) {
 const serializedManifest = JSON.stringify(manifest);
 check(!serializedManifest.includes("[TODO:"), "manifest contains an unfinished scaffold placeholder");
 
-check(typeof marketplace.name === "string" && marketplace.name.length > 0, "marketplace name is required");
+check(marketplace.name === "patchouli-project", "unexpected marketplace name");
 check(typeof marketplace.interface?.displayName === "string", "marketplace displayName is required");
 const entry = marketplace.plugins?.find((plugin) => plugin.name === "patchouli");
 check(Boolean(entry), "marketplace must contain patchouli");

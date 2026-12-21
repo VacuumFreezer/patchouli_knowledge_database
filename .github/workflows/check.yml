@@ -1,0 +1,43 @@
+name: Check Patchouli
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check public files
+        run: node scripts/check-public-files.mjs
+      - name: Install Codex CLI
+        run: npm install --global @openai/codex@0.163.0
+      - name: Verify prebuilt install before installing development dependencies
+        run: |
+          node install.mjs --check
+          node install.mjs
+          node install.mjs
+          codex plugin remove patchouli@patchouli-project
+          codex plugin marketplace remove patchouli-project
+          git diff --exit-code
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm test
+      - run: pnpm typecheck
+      - run: pnpm validate:plugin
+      - run: pnpm validate:skill
+      - run: pnpm verify:bundle
+      - run: pnpm inspect:mcp
+      - name: Check committed runtime and third-party notices
+        if: runner.os == 'macOS'
+        run: git diff --exit-code -- plugins/patchouli/dist plugins/patchouli/THIRD_PARTY_NOTICES.txt

@@ -22,7 +22,7 @@
             "command": "/bin/sh \"$PLUGIN_ROOT/scripts/launch-patchouli-hook.sh\" session-end",
             "commandWindows": "cmd.exe /d /s /c call \"%PLUGIN_ROOT%\\scripts\\launch-patchouli-hook.cmd\" \"%PLUGIN_ROOT%\\dist\\hook.mjs\" session-end",
             "timeout": 3,
-            "statusMessage": "Discard draft"
+            "statusMessage": "Stop automatic Patchouli capture"
           }
         ]
       }

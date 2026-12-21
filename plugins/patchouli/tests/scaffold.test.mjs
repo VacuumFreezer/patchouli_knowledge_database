@@ -13,14 +13,14 @@ test("manifest and marketplace identify the same local plugin", async () => {
     await readFile(path.join(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"),
   );
   const marketplace = JSON.parse(
-    await readFile(path.join(workspaceRoot, ".agents", "plugins", "marketplace.json"), "utf8"),
+    await readFile(path.join(workspaceRoot, "scripts", "marketplace.json"), "utf8"),
   );
   const entry = marketplace.plugins.find((plugin) => plugin.name === manifest.name);
 
   assert.equal(path.basename(pluginRoot), "patchouli");
   assert.equal(manifest.name, "patchouli");
   assert.match(manifest.version, /^2\.0\.0(?:\+codex\.[0-9a-z-]+)?$/u);
-  assert.equal(manifest.license, "UNLICENSED");
+  assert.equal(manifest.license, "MIT");
   assert.equal(manifest.skills, "./skills/");
   assert.equal(manifest.mcpServers, "./.mcp.json");
   assert.equal(entry.source.path, "./plugins/patchouli");

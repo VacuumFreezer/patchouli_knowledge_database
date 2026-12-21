@@ -3,9 +3,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { mcpConfiguration } from "./runtime-config.mjs";
+import { writeNotices } from "./notices.mjs";
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distDirectory = path.join(pluginRoot, "dist");
+const absWorkingDir = path.resolve(pluginRoot, "../..");
 const targetPlatform = process.env.PATCHOULI_BUILD_PLATFORM || process.platform;
 const runtimeConfiguration = mcpConfiguration(targetPlatform);
 
@@ -13,6 +15,8 @@ await rm(distDirectory, { recursive: true, force: true });
 await mkdir(distDirectory, { recursive: true });
 
 const reviewApp = await build({
+  absWorkingDir,
+  metafile: true,
   entryPoints: [path.join(pluginRoot, "src", "ui", "review-app.tsx")],
   outdir: distDirectory,
   bundle: true,
@@ -57,6 +61,7 @@ const reviewHtml = [
 await writeFile(path.join(distDirectory, "review-app.html"), reviewHtml, "utf8");
 
 const result = await build({
+  absWorkingDir,
   entryPoints: {
     server: path.join(pluginRoot, "src", "server.ts"),
     core: path.join(pluginRoot, "src", "core", "index.ts"),
@@ -67,6 +72,7 @@ const result = await build({
   outExtension: { ".js": ".mjs" },
   bundle: true,
   platform: "node",
+  loader: { ".png": "dataurl" },
   format: "esm",
   target: "node20",
   minifyWhitespace: true,
@@ -79,6 +85,7 @@ const result = await build({
   logLevel: "info",
 });
 
+await writeNotices(absWorkingDir, pluginRoot, [result.metafile, reviewApp.metafile]);
 await writeFile(
   path.join(distDirectory, "meta.json"),
   `${JSON.stringify(result.metafile, null, 2)}\n`,

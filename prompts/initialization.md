@@ -36,7 +36,6 @@ For these skills, try to search the website whether there are built-in skills, o
 A brief UI. When the user decides to submit one understood concept to the database, the UI lets them edit the name, categories, agent-written Summary, detailed Markdown explanation, evidence, sources, and selected connections before saving one card.
 
 ## Path
-The app source files should be in C:\example\patchouli.
-The database can be built anywhere.
+Keep the local Obsidian vault separate from the plugin source directory.
 
 For v2, first inventory independently reusable concepts, including domain shifts, general prerequisites and developed foundations. Review the useful set together with justified links between unsaved peers, then support one explicit save-all confirmation. A passing name or incidental example does not require a separate card.

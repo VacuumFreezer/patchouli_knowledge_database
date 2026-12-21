@@ -14,95 +14,35 @@ Use it when a discussion has helped you begin to understand a subject and you wa
 
 ## 📦 Installation and updates
 
-Install Patchouli **in Codex**. Obsidian is where you read and organize the generated cards; no additional Obsidian community plugin is required.
+Use native macOS or Windows with **Node.js 20.19+** (24 recommended) and a [Codex CLI](https://developers.openai.com/codex/cli/) that supports `codex plugin`. The installer uses the prebuilt local MCP server and both skills. Obsidian needs no community plugin. Hooks are optional for long conversations.
 
-### Prerequisites
-
-| Dependency | Requirement |
-| --- | --- |
-| Codex | A Codex environment with plugin and Hook support, including the official `plugin-creator` installation helpers |
-| Node.js | Node.js 24 recommended; the installer requires at least 20.19 |
-| pnpm | `11.19.0`, or Corepack configured to run that version |
-| Git | `git` available in your terminal |
-| Python | Python 3, available as `python3`, `python`, or `py` on Windows |
-| Obsidian | A local vault for reading cards, links, and backlinks |
-
-If pnpm is not installed, run:
+1. On GitHub select **Code → Download ZIP** and extract it. Open Terminal or PowerShell in the folder containing `install.mjs`.
+2. Run the installer.
 
 ```sh
-npm install --global pnpm@11.19.0
+node install.mjs
 ```
 
-### First installation
+3. Look for `SUCCESS` and `MCP: 17 tools available`. Start a **new Codex session** and ask `$patchouli Show my vault configuration.` You can configure a vault when you first save cards.
 
-Run the same commands in **macOS Terminal** or **Windows PowerShell**:
+The installer checks the MCP server before registration, stores a runtime-only copy under `$CODEX_HOME/patchouli/marketplace` (default `~/.codex/patchouli/marketplace`), and registers `patchouli@patchouli-project` with Codex. It checks the enabled version, installed files and MCP startup. You can delete the extracted ZIP folder after success. Installation requires no Git, pnpm, Python or separate MCP setup.
+
+### Update or migrate
+
+- **ZIP** — Extract the newer ZIP and rerun `node install.mjs`. Unchanged runtime files reuse their version.
+- **Git** — Clone [this repository](https://github.com/VacuumFreezer/patchouli_knowledge_database), then use `node install.mjs` for the first install. Run `node install.mjs --update` from a clean checkout for a fast-forward update. The legacy `node scripts/sync-install.mjs --no-pull` command still installs the current checkout.
+- **Earlier personal installation** — If Codex lists `patchouli@personal` as active, remove that plugin with `codex plugin remove patchouli@personal` before installing the new one. Keep any other plugins in the personal marketplace. If the old marketplace points to a checkout, migrate before replacing that checkout.
+
+### Check or uninstall
+
+Run `node install.mjs --check` to test the bundled MCP and CLI without registering anything. If the CLI cannot be found, set `CODEX_CLI_PATH` to the full path of the Codex executable. Check `codex plugin --help` if your CLI lacks these commands. If the review UI is unavailable, ask for a text preview.
 
 ```sh
-git clone https://github.com/VacuumFreezer/patchouli_knowledge_database.git
-cd patchouli_knowledge_database
-node scripts/sync-install.mjs --no-pull
+codex plugin remove patchouli@patchouli-project
+codex plugin marketplace remove patchouli-project
 ```
 
-The installer detects your operating system, installs dependencies, builds the plugin for your platform, runs tests and validation, then registers, installs, and verifies the MCP service. There are no platform paths to edit manually.
-
-A successful installation prints the following message; on Windows, the first line ends with `Windows`:
-
-```text
-SUCCESS: Patchouli installed and verified on macOS.
-Version: ...
-MCP: 17 tools available
-...
-安装成功：已验证本机平台及 MCP 启动。请开启新会话使用。
-```
-
-**Start a new Codex session after installation to use Patchouli.** If Codex asks you to review the bundled Hook, enable it to use long-conversation checkpoints.
-
-### Sync and update
-
-From the repository directory, run:
-
-```sh
-node scripts/sync-install.mjs
-```
-
-The script checks your working tree, runs `git pull --ff-only`, then rebuilds, tests, and installs for the current machine. You can sync the same repository between Mac and Windows and run the installer locally on each.
-
-If you have already run `git pull`, or want to install local changes you have reviewed, use:
-
-```sh
-node scripts/sync-install.mjs --no-pull
-```
-
-The default sync mode stops when it finds uncommitted or untracked files; it does not discard or stash your changes. Installation restores the repository's generated platform files and installation version markers to reduce conflicts when syncing between platforms.
-
-<details>
-<summary>Codex CLI or installation helpers not found?</summary>
-
-The installer looks for the Codex CLI on `PATH` and checks common macOS application locations. If it cannot find the CLI, specify the executable path and run the installer again.
-
-macOS Terminal:
-
-```sh
-export CODEX_CLI_PATH="/path/to/codex"
-node scripts/sync-install.mjs --no-pull
-```
-
-Windows PowerShell:
-
-```powershell
-$env:CODEX_CLI_PATH = 'C:\path\to\codex.exe'
-node scripts/sync-install.mjs --no-pull
-```
-
-Replace the example with your actual CLI path. If a `plugin-creator` helper is missing, update or repair the system skills bundled with Codex. The installer uses `$CODEX_HOME/skills/.system/plugin-creator/scripts`, under `.codex` in your home directory by default.
-
-To view installer options:
-
-```sh
-node scripts/sync-install.mjs --help
-```
-
-</details>
+Uninstalling leaves your notes, vault settings, local configuration and drafts in place. After removing the marketplace you can delete its copy under `$CODEX_HOME/patchouli/marketplace`. See [data and scope](#data-and-scope) below.
 
 ## 📝 Your first capture
 
@@ -209,7 +149,7 @@ Cards are Markdown files in your chosen vault and base folder. Patchouli adds on
 
 | What you specify | Example destination |
 | --- | --- |
-| A vault and base folder, without an explicit topic | `Market/Sep_13_26/` |
+| A vault and base folder, without an explicit topic | `Notes/Sep_13_26/` |
 | An explicit topic of `tokenization` | `NLP/tokenization_Sep1326/` |
 
 “Daily update” alone does not count as an explicit topic, and category tags do not automatically become topics. No extra `Patchouli` directory is added beneath your chosen base folder. Updates keep existing cards in their original folders, and search covers the configured base folder and its subfolders.
@@ -232,7 +172,7 @@ $patchouli launch
 
 The small Patchouli icon and **Patchouli capture active** indicate that checkpoints are active for the current task. When Codex emits `PreCompact` before compressing context, the enabled and trusted Hook distills private drafts from the session transcript, aiming to retain important mechanisms, formulas, judgments, and unresolved questions.
 
-These drafts stay outside your vault. When you later request a capture, Patchouli combines them with the current conversation to prepare a review. Nothing is saved to Obsidian until you confirm.
+These drafts stay outside your vault. When you later request a capture, Patchouli combines them with the current conversation to prepare a review. Card contents are saved only after you confirm.
 
 - **Launch is scoped to the task.** Start it separately for a new learning session. Ordinary card capture does not require a prior launch.
 - **Ending the session stops automatic checkpoints.** Outstanding drafts remain available in the original task; launch again to resume automatic checkpoints.
@@ -253,14 +193,18 @@ The bundled **[`humanizer-zh`](plugins/patchouli/skills/humanizer-zh/SKILL.md)**
 | Connection candidates | `suggest_links` |
 | Group preview and save | `preview_capture`, `save_capture` |
 | Individual card creation and updates | `preview_card`, `save_card`, `preview_card_update`, `update_card` |
-| Activation and draft management | `launch_patchouli`, `get_patchouli_status`, `get_checkpoint_drafts` |
+| Activation and draft management | `launch_patchouli`, `get_patchouli_status`, `get_checkpoint_drafts`, `stop_patchouli`, `discard_checkpoint_drafts` |
 
 See the [skill instructions](plugins/patchouli/skills/patchouli/SKILL.md) for complete workflows and [MCP tool registration](plugins/patchouli/src/mcp/register-tools.ts) for the implementation.
 
 ## Data and scope
 
-Patchouli works with the current conversation, learning material you provide, and checkpoint drafts from the current task. It does not automatically import your account's entire chat history or copy whole conversations verbatim into cards.
+- **Model use.** Codex processes the current conversation, supplied material and retrieved notes as needed. With a trusted Hook, explicit `$patchouli launch` enables automatic checkpoints for this task. Before compaction, the Hook sends user and assistant messages and previous drafts to an additional `codex exec` invocation. This may use network access and model quota.
+- **Local state.** The default directory is `~/Library/Application Support/Patchouli` on macOS and `%APPDATA%\Patchouli` on Windows. It contains `configuration.json` with the vault path and `session-checkpoints/` with private drafts. Ending the session or calling `stop_patchouli` stops automatic capture. To explicitly delete drafts, request `discard_checkpoint_drafts` in the original task.
+- **Vault changes.** When configuring a vault that has `.obsidian`, Patchouli attempts to install `.obsidian/snippets/patchouli-cards-v2.css` and enable it in `.obsidian/appearance.json`. This may happen before a preview. Creating and updating cards requires confirmation. You can disable the snippet in Obsidian's Appearance settings after uninstalling.
 
-Cards and search are local, while knowledge synthesis relies on Codex's model capabilities. Local Markdown storage does not mean the entire workflow runs offline. Native macOS and Windows are supported; Linux and WSL are outside the current supported scope.
+## Development and licensing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for builds, tests and packaging. Patchouli uses the [MIT License](LICENSE). The bundled [humanizer-zh](plugins/patchouli/skills/humanizer-zh/LICENSE) retains its original MIT notice. See [third-party notices](plugins/patchouli/THIRD_PARTY_NOTICES.txt) for dependencies and fonts.
 
 For help, open an [issue](https://github.com/VacuumFreezer/patchouli_knowledge_database/issues) with your operating system, installation error, or reproduction steps. Remove private conversations and sensitive paths before sharing logs. See the [changelog](CHANGELOG.md) for release history.

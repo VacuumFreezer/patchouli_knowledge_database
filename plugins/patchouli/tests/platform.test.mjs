@@ -241,7 +241,10 @@ test("Mac Node launcher preserves arguments, exit codes and paths with spaces", 
 });
 
 test("Mac runtime discovery tolerates stale hints and missing login-shell PATH", mac, () => {
-  const run = spawnSync("/bin/sh", [path.join(pluginRoot, "scripts/run-with-codex-node.sh"), "--version"], { encoding: "utf8", env: { HOME: tmpdir(), PATH: "/usr/bin:/bin", CODEX_MCP_NODE_PATH: "/missing/node" } });
+  const run = spawnSync("/bin/sh", [path.join(pluginRoot, "scripts/run-with-codex-node.sh"), "--version"], {
+    encoding: "utf8",
+    env: { PATH: "/usr/bin:/bin", CODEX_MCP_NODE_PATH: "/missing/node", CODEX_BROWSER_USE_NODE_PATH: process.execPath },
+  });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /^v\d+/u);
   const missingArgument = spawnSync("/bin/sh", [path.join(pluginRoot, "scripts/run-with-codex-node.sh")], { encoding: "utf8" });

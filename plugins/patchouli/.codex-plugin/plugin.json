@@ -1,11 +1,11 @@
 {
   "name": "patchouli",
-  "version": "2.0.0+codex.20261215185925",
+  "version": "2.0.0",
   "description": "Build and query a local Obsidian knowledge database from Codex learning sessions.",
   "author": {
     "name": "Patchouli Project"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "keywords": [
     "knowledge",
     "learning",

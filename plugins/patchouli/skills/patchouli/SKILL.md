@@ -1,5 +1,6 @@
 ---
 name: patchouli
+license: MIT
 description: Explicitly launch compaction-safe Patchouli capture for a Codex task, capture or update learned concepts from the current conversation and private checkpoint drafts as reviewed local Obsidian cards, or answer questions from the configured Patchouli vault. Use for `$patchouli launch`, clear natural-language requests to launch Patchouli, requests to save or evolve knowledge cards, and questions about what the knowledge base contains. Do not use for an ordinary summary the user does not want stored, and do not launch from a casual mention.
 metadata:
   short-description: Capture and query reviewed Obsidian knowledge

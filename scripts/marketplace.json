@@ -1,7 +1,7 @@
 {
-  "name": "personal",
+  "name": "patchouli-project",
   "interface": {
-    "displayName": "Personal"
+    "displayName": "Patchouli Project"
   },
   "plugins": [
     {

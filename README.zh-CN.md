@@ -14,95 +14,35 @@ Patchouli 是面向 **macOS 和 Windows 的 Codex 插件**。它读取当前 ses
 
 ## 📦 安装与更新
 
-Patchouli 安装在 **Codex 中**，Obsidian 用于阅读和管理生成的卡片，无需安装额外的 Obsidian 社区插件。
+支持原生 macOS 和 Windows。请先安装 **Node.js 20.19 或更高版本**（推荐 24）和支持 `codex plugin` 命令的 [Codex CLI](https://developers.openai.com/codex/cli/)。安装包已包含本地 MCP 服务和两个 Skill。Obsidian 无需额外插件，只有长对话自动检查点需要 Hook。
 
-### 安装前准备
-
-| 依赖 | 要求 |
-| --- | --- |
-| Codex | 支持插件与 Hooks 的 Codex 环境，包含官方 `plugin-creator` 安装辅助脚本 |
-| Node.js | 建议使用 Node.js 24；安装脚本要求至少 20.19 |
-| pnpm | `11.19.0`，或可运行该版本的 Corepack |
-| Git | 可在终端中运行 `git` |
-| Python | Python 3，可通过 `python3`、`python` 或 Windows 的 `py` 调用 |
-| Obsidian | 准备一个本地知识库，用于浏览卡片、链接与反向链接 |
-
-如果尚未安装 pnpm，可运行：
+1. 在 GitHub 仓库选择 **Code → Download ZIP**，解压到本地。用终端或 PowerShell 打开包含 `install.mjs` 的目录。
+2. 运行安装命令。
 
 ```sh
-npm install --global pnpm@11.19.0
+node install.mjs
 ```
 
-### 首次安装
+3. 看到 `SUCCESS` 和 `MCP: 17 tools available` 后，**新建一个 Codex 会话**，输入 `$patchouli 查看我的知识库配置`。第一次存卡片时再指定知识库路径即可。
 
-在 **macOS Terminal** 或 **Windows PowerShell** 中运行相同的命令：
+安装器先检查 MCP 能否启动，再把运行文件复制到 `$CODEX_HOME/patchouli/marketplace`（默认 `~/.codex/patchouli/marketplace`），向 Codex 注册 `patchouli@patchouli-project`，并核对启用状态、版本、安装文件和 MCP 启动情况。安装成功后可以删除解压目录。整个安装过程无需 Git、pnpm、Python，也无需另行配置 MCP。
+
+### 更新与迁移
+
+- **ZIP 用户**下载并解压新版，重新运行 `node install.mjs`。运行文件相同时，版本号保持不变。
+- **Git 用户**克隆[本仓库](https://github.com/VacuumFreezer/patchouli_knowledge_database)后用同一命令安装。更新时，在工作区干净的情况下运行 `node install.mjs --update`，只允许快进合并。旧命令 `node scripts/sync-install.mjs --no-pull` 仍可安装当前代码。
+- **旧版用户**如果 Codex 显示 `patchouli@personal` 已启用，请先用 `codex plugin remove patchouli@personal` 移除旧插件，再安装新版。保留 personal 市场中的其他插件。如果旧市场指向本地源码目录，先完成迁移再替换该目录。
+
+### 检查与卸载
+
+运行 `node install.mjs --check` 可检查 MCP 和 Codex CLI，不会注册插件。如果找不到 Codex，请把 `CODEX_CLI_PATH` 设为 CLI 可执行文件的绝对路径。用 `codex plugin --help` 检查当前 CLI 是否支持插件命令。宿主无法打开交互预览时，可以要求显示文字预览。
 
 ```sh
-git clone https://github.com/VacuumFreezer/patchouli_knowledge_database.git
-cd patchouli_knowledge_database
-node scripts/sync-install.mjs --no-pull
+codex plugin remove patchouli@patchouli-project
+codex plugin marketplace remove patchouli-project
 ```
 
-安装脚本会自动识别当前操作系统，安装依赖、构建对应平台的插件、运行测试与校验，然后注册、安装并验证 MCP 服务。无需手动修改平台路径。
-
-成功后会看到以下提示；Windows 上的第一行会显示 `Windows`：
-
-```text
-SUCCESS: Patchouli installed and verified on macOS.
-Version: ...
-MCP: 17 tools available
-...
-安装成功：已验证本机平台及 MCP 启动。请开启新会话使用。
-```
-
-**安装完成后，开启一个新的 Codex 会话使用 Patchouli。** 如果 Codex 提示审核插件 Hook，请启用它以使用长对话 checkpoint 功能。
-
-### 同步仓库并更新安装
-
-在仓库目录中运行：
-
-```sh
-node scripts/sync-install.mjs
-```
-
-脚本会先检查工作区，再执行 `git pull --ff-only`，随后为当前机器重新构建、测试和安装。因此，同一份仓库可以在 Mac 和 Windows 之间同步，各自在本机运行安装脚本即可。
-
-如果你已经手动 `git pull`，或者希望安装已检查过的本地修改，使用：
-
-```sh
-node scripts/sync-install.mjs --no-pull
-```
-
-默认同步模式遇到未提交或未跟踪的文件会停止，不会自动丢弃或暂存你的修改。安装过程会恢复仓库中的平台构建产物与安装版本标记，减少跨平台同步时的冲突。
-
-<details>
-<summary>找不到 Codex CLI 或安装辅助脚本？</summary>
-
-安装器会查找 `PATH` 中的 Codex CLI，也会检查 macOS 上常见的应用安装位置。若未找到，可指定实际可执行文件路径，然后重新运行安装命令。
-
-macOS Terminal：
-
-```sh
-export CODEX_CLI_PATH="/path/to/codex"
-node scripts/sync-install.mjs --no-pull
-```
-
-Windows PowerShell：
-
-```powershell
-$env:CODEX_CLI_PATH = 'C:\path\to\codex.exe'
-node scripts/sync-install.mjs --no-pull
-```
-
-请将示例路径替换为本机 CLI 路径。若提示缺少 `plugin-creator` helper，需要更新或修复 Codex 自带的系统技能；安装器使用 `$CODEX_HOME/skills/.system/plugin-creator/scripts`，默认位于用户目录的 `.codex` 下。
-
-查看安装参数：
-
-```sh
-node scripts/sync-install.mjs --help
-```
-
-</details>
+卸载后会保留卡片、知识库设置、本地配置和草稿。移除市场后，可以删除 `$CODEX_HOME/patchouli/marketplace` 下的运行副本。配置和草稿的位置见下文[数据与使用范围](#数据与使用范围)。
 
 ## 📝 第一次使用
 
@@ -126,7 +66,7 @@ Windows 同样可以使用本机路径，例如 `C:\Users\me\ExampleVault`。Pat
 
 用上一张、下一张或中间的页码切换卡片。**Connections** 同时列出已有笔记和本批卡片。点击标题可展开已有笔记，或跳到同批卡片。反向链接单独列出。同一知识库内不同目录的卡片可以一起预览，翻页会保留修改。每组最多 64 张，超出时分组展示。
 
-修改多卡预览后，Patchouli 会自动核对路径和链接。核对完成后，点击 **Save all selected cards** 确认保存已勾选的卡片。预览阶段不会写入知识库。只有在界面不可用时，才会在对话中展示完整预览。
+修改多卡预览后，Patchouli 会自动核对路径和链接。核对完成后，点击 **Save all selected cards** 确认保存已勾选的卡片。预览阶段不会写入卡片正文。只有在界面不可用时，才会在对话中展示完整预览。
 
 ### 一场对话，可以形成多张卡片
 
@@ -206,7 +146,7 @@ $patchouli 用刚才的讨论补充已有的 Byte-level BPE 卡片，先给我�
 
 | 你提供的信息 | 目录示例 |
 | --- | --- |
-| 只指定知识库和基础目录，没有明确 topic | `Market/Sep_13_26/` |
+| 只指定知识库和基础目录，没有明确 topic | `Notes/Sep_13_26/` |
 | 明确指定 topic 为 `tokenization` | `NLP/tokenization_Sep1326/` |
 
 `daily update` 本身不视为明确 topic，分类标签也不会自动变成 topic。指定基础目录后，不会再套一层 `Patchouli` 文件夹。更新旧卡片时保留其原有目录，检索覆盖配置的基础目录及其子目录。
@@ -229,7 +169,7 @@ $patchouli launch
 
 看到小型 Patchouli 图标和 **Patchouli capture active** 后，当前任务的 checkpoint 功能已激活。当 Codex 触发 `PreCompact`、准备压缩上下文时，已启用并获信任的 Hook 会从会话记录中提炼私有草稿，尽量保留重要机制、公式、判断和未解决的问题。
 
-这些草稿暂存在知识库之外。之后请求整理卡片时，Patchouli 会结合草稿和当前对话生成预览，只有你确认后才保存到 Obsidian。
+这些草稿暂存在知识库之外。之后请求整理卡片时，Patchouli 会结合草稿和当前对话生成预览，你确认后才会写入卡片内容。
 
 - **Launch 按任务生效。** 新的学习会话需要单独启动；普通卡片整理无需提前 launch。
 - **结束会话会停止自动 checkpoint。** 尚未整理的草稿会保留，可在原任务中继续使用；恢复自动 checkpoint 需要重新 launch。
@@ -250,14 +190,18 @@ Checkpoint 用来保存可继续整理的知识线索，不是完整逐字的对
 | 连接候选 | `suggest_links` |
 | 成组预览与保存 | `preview_capture`、`save_capture` |
 | 单卡新建与更新 | `preview_card`、`save_card`、`preview_card_update`、`update_card` |
-| 启动与草稿管理 | `launch_patchouli`、`get_patchouli_status`、`get_checkpoint_drafts` |
+| 启动与草稿管理 | `launch_patchouli`、`get_patchouli_status`、`get_checkpoint_drafts`、`stop_patchouli`、`discard_checkpoint_drafts` |
 
 完整工作流见 [Skill 说明](plugins/patchouli/skills/patchouli/SKILL.md)，工具实现见 [MCP 工具注册](plugins/patchouli/src/mcp/register-tools.ts)。
 
 ## 数据与使用范围
 
-Patchouli 面向当前会话、你提供的学习材料，以及当前任务的 checkpoint 草稿，不会自动导入账号下的全部历史聊天。它提炼知识，不把整段聊天逐字写入卡片。
+- **模型处理**。Codex 会根据请求处理当前对话、你提供的材料和检索出的笔记。启用并信任 Hook 后，只有明确执行 `$patchouli launch` 才会开启当前任务的自动检查点。压缩上下文前，Hook 会把会话中的用户与助手消息和已有草稿交给一次额外的 `codex exec` 调用，可能使用网络和模型额度。
+- **本地文件**。配置保存在 macOS 的 `~/Library/Application Support/Patchouli` 或 Windows 的 `%APPDATA%\Patchouli`。其中 `configuration.json` 记录知识库路径，`session-checkpoints/` 保存草稿。`stop_patchouli` 或结束会话会停止自动记录。需要明确删除时，可以在原任务里要求调用 `discard_checkpoint_drafts`。
+- **知识库写入**。配置已有 `.obsidian` 的知识库时，插件会尝试写入 `.obsidian/snippets/patchouli-cards-v2.css` 并通过 `.obsidian/appearance.json` 启用样式。这一步可能发生在预览之前。卡片的创建和更新需要你确认。卸载后可以在 Obsidian 的外观设置中停用这段 CSS。
 
-卡片和检索在本地，知识提炼依赖 Codex 的模型能力，因此“本地 Markdown”不代表整个处理过程离线。当前支持原生 macOS 与 Windows，Linux / WSL 不在支持范围内。
+## 开发与授权
+
+开发、测试和打包步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。Patchouli 使用 [MIT License](LICENSE)。随附的 [humanizer-zh](plugins/patchouli/skills/humanizer-zh/LICENSE) 保留原作者的 MIT 声明。其他依赖与字体的授权信息见[第三方声明](plugins/patchouli/THIRD_PARTY_NOTICES.txt)。
 
 遇到问题，可在 [Issues](https://github.com/VacuumFreezer/patchouli_knowledge_database/issues) 提供操作系统、安装报错或复现步骤；提交日志前请去掉私人对话和敏感路径。版本变化见 [CHANGELOG](CHANGELOG.md)。

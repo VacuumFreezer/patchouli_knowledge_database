@@ -1,6 +1,7 @@
+import badge from "../../assets/patchouli-launch.png";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import {
   extractCardUpdatePreservation,
@@ -201,12 +202,15 @@ export const PATCHOULI_SNIPPET = V21_PATCHOULI_SNIPPET + `
 .patchouli-card h1,
 .patchouli-card .cm-line.HyperMD-header-1 {
   padding-inline-start: 24px;
-  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAYCAYAAAAlBadpAAAAeUlEQVR4nGNgoAb4//PdA2IxhkZn1Yz/xGIUA2Ca98z/jxc3Bd7ErRkkSQjTR/P/t/MGQDNIIwwTrRlZEzqmrc0DH2D0TSRplmsJYqI14xIjqBk5C5KkGTnfohuAVzN6hkc3AKdmrCUFEfJwBRgSRMoz4JQgUp4kAADaYc7npXMbmAAAAABJRU5ErkJggg==");
+  background-image: url("${badge}");
   background-repeat: no-repeat;
   background-position: left .2em;
   background-size: 15px 24px;
 }
 `;
+
+// Recognize the exact previous built-in badge without redistributing its artwork.
+const oldBadgeCssHash = "0a769e5408aa4bd07c02939b4767fb94b9abd4ac2478fcafa435b172860f9ae2";
 
 const presentationLocks = new Map<string, Promise<void>>();
 
@@ -225,11 +229,13 @@ export async function ensureCardPresentation(vaultPath: string): Promise<void> {
     let snippet: string | undefined;
     try { snippet = await fs.readFile(snippetPath, "utf8"); }
     catch (error: unknown) { if (!isNodeError(error) || error.code !== "ENOENT") throw error; }
-    if (snippet !== undefined && snippet !== PATCHOULI_SNIPPET && snippet !== LEGACY_PATCHOULI_SNIPPET && snippet !== V21_PATCHOULI_SNIPPET) {
+    const upgrade = snippet === LEGACY_PATCHOULI_SNIPPET || snippet === V21_PATCHOULI_SNIPPET
+      || (snippet !== undefined && createHash("sha256").update(snippet).digest("hex") === oldBadgeCssHash);
+    if (snippet !== undefined && snippet !== PATCHOULI_SNIPPET && !upgrade) {
       throw new PatchouliError("COLLISION", "The Patchouli display snippet already contains different content; preserve it and resolve the filename conflict before saving.", { snippetPath });
     }
     if (snippet === undefined) await atomicCreateFile(path.join(snippets, "patchouli-cards-v2.css"), PATCHOULI_SNIPPET);
-    else if (snippet === LEGACY_PATCHOULI_SNIPPET || snippet === V21_PATCHOULI_SNIPPET) {
+    else if (upgrade) {
       if (await fs.readFile(snippetPath, "utf8") !== snippet) throw new PatchouliError("REVISION_CONFLICT", "The display snippet changed during upgrade. Retry to preserve the latest content.");
       await atomicReplaceFile(snippetPath, PATCHOULI_SNIPPET);
     }

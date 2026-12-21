@@ -5,4 +5,21 @@ plugins/patchouli/dist/*.map
 plugins/patchouli/dist/meta.json
 *.log
 
+.DS_Store
+Thumbs.db
+Desktop.ini
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.obsidian/
+.local/
+/.agents/plugins/marketplace.json
+/validation/
+/PROGRESS.md
+/patchouli_knowledge.apng
+/release/
 .patchouli-install.lock
